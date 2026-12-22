@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <title>Юный исследователь</title>
+  <meta name="description" content="Волшебная 3D-камера, карманные приборы, простые опыты, аудио-истории и нашивки для детей 6–7 лет." />
+  <meta name="theme-color" content="#F7F5EF" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Исследователь" />
+  <link rel="apple-touch-icon" href="./icons/icon-180.png" />
+  <link rel="icon" type="image/png" href="./icons/icon-192.png" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <canvas id="fx-canvas" aria-hidden="true"></canvas>
+
+  <div class="device-frame" id="device-frame">
+    <!-- Светлая стеклянная iOS-шапка -->
+    <header class="ios-header">
+      <div class="header-left">
+        <div class="hdr-avatar" id="hdr-avatar">
+          <img src="./art/mascot-fox.png" alt="Лисёнок" />
+        </div>
+        <div class="hdr-meta">
+          <div class="hdr-title" id="hdr-name">Юный исследователь</div>
+          <div class="hdr-rank" id="hdr-rank">Новичок с лупой</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button class="hdr-btn" type="button" id="btn-mute" aria-label="Звук" title="Звук"></button>
+        <button class="hdr-btn" type="button" id="btn-parent" aria-label="Для родителей" title="Для родителей"></button>
+        <button class="hdr-btn desktop-only" type="button" id="btn-expand" aria-label="Шире" title="На весь экран"></button>
+      </div>
+    </header>
+
+    <!-- Контент активного экрана -->
+    <main class="ios-main" id="tab-root"></main>
+
+    <!-- Нижний стеклянный iOS Tab Bar -->
+    <nav class="ios-tabbar" id="ios-tabbar" aria-label="Навигация">
+      <button class="tb-btn active" type="button" data-nav="camera"></button>
+      <button class="tb-btn" type="button" data-nav="tools"></button>
+      <button class="tb-btn" type="button" data-nav="missions"></button>
+      <button class="tb-btn" type="button" data-nav="media"></button>
+      <button class="tb-btn" type="button" data-nav="album"></button>
+    </nav>
+  </div>
+
+  <!-- Шторка Parent Gate -->
+  <div class="sheet-backdrop hidden" id="parent-gate-modal" role="dialog" aria-modal="true" aria-label="Проверка для родителей">
+    <div class="sheet-card gate-card">
+      <button class="sheet-close" type="button" id="pg-close" aria-label="Закрыть"></button>
+      <div class="gate-badge" id="pg-icon"></div>
+      <h2 class="sheet-title centered">Для родителей</h2>
+      <p class="sheet-desc centered" id="pg-question">Решите пример: 3 + 4 = ?</p>
+      <div class="pg-answers" id="pg-answers"></div>
+    </div>
+  </div>
+
+  <!-- Шторка настроек для родителей (включая бесплатный ИИ) -->
+  <div class="sheet-backdrop hidden" id="parent-settings-modal" role="dialog" aria-modal="true" aria-label="Настройки родителя">
+    <div class="sheet-card">
+      <button class="sheet-close" type="button" id="ps-close" aria-label="Закрыть"></button>
+      <h2 class="sheet-title">Настройки для родителей</h2>
+      <p class="ps-note">Все данные, фото и голосовые рапорты хранятся <strong>только на этом устройстве</strong> (IndexedDB). Никаких аккаунтов и серверов нет.</p>
+
+      <div class="ps-group">
+        <label for="ps-name">Имя ребёнка (для диплома и удостоверения)</label>
+        <input id="ps-name" type="text" maxlength="40" placeholder="Оставьте пустым, чтобы подписать от руки" />
+      </div>
+
+      <div class="ps-group ps-ai-box">
+        <div class="ps-label">Бесплатный ИИ для фото (необязательно)</div>
+        <p class="ps-note" style="margin:2px 0 8px;">Без ключа всё работает 100% офлайн. При вводе бесплатного ключа <strong>Google AI Studio (Gemini 2.5 Flash)</strong> или <strong>OpenRouter (:free)</strong> кнопка «Узнать» в камере будет по-настоящему определять предметы и рассказывать историю вслух.</p>
+        <select id="ps-ai-provider">
+          <option value="gemini">Google AI Studio — gemini-2.5-flash (бесплатно)</option>
+          <option value="openrouter">OpenRouter — google/gemma-3-27b-it:free (бесплатно)</option>
+        </select>
+        <input id="ps-ai-key" type="password" placeholder="Вставьте бесплатный API-ключ" autocomplete="off" />
+        <input id="ps-ai-model" type="text" placeholder="Модель (необязательно)" />
+      </div>
+
+      <div class="photo-actions-row" style="margin-top:16px;">
+        <button class="btn-soft" type="button" id="ps-reset">Сбросить всё</button>
+        <button class="btn-main" type="button" id="ps-save">Сохранить</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Тосты -->
+  <div class="toast-host" id="toast-host" aria-live="polite"></div>
+
+  <script type="module" src="./js/app.js"></script>
+</body>
+</html>
