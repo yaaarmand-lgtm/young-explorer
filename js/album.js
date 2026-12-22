@@ -206,10 +206,10 @@ export function mountAlbumTab(container, app) {
         </div>
         <div class="dip-form">
           <input id="dip-name-in" type="text" maxlength="40" value="${app.state.profile.childName || ''}" placeholder="Имя ребёнка (необязательно)" />
-          <div class="filter-row">
-            ${DIPLOMA_THEMES.map((t) => `<button class="pill-btn ${app.state.profile.diplomaTheme === t.id ? 'active' : ''}" type="button" data-dtheme="${t.id}">${t.title}</button>`).join('')}
+          <div class="tool-tabs cols-3">
+            ${DIPLOMA_THEMES.map((t) => `<button class="pill-btn ${app.state.profile.diplomaTheme === t.id ? 'active' : ''}" type="button" data-dtheme="${t.id}">${t.shortTitle || t.title}</button>`).join('')}
           </div>
-          <div class="filter-row">
+          <div class="tool-tabs cols-4">
             ${DIPLOMA_SEALS.map((s) => `<button class="pill-btn ${app.state.profile.diplomaSeal === s.id ? 'active' : ''}" type="button" data-dseal="${s.id}">${s.title}</button>`).join('')}
           </div>
           <button class="btn-gold wide" type="button" id="dip-share-btn">${iconSvg('share', { size: 18 })} Поделиться / Скачать А4 (PNG)</button>

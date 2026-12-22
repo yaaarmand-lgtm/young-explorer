@@ -1,35 +1,27 @@
 /**
- * Вкладка 2: «Карманные приборы» (Apple Watch glass-and-brass стиль).
- * Сейсмограф, «Ухо природы», Компас полюсов и анимированные стеклянные Песочные часы.
+ * Вкладка 2: «Карманные приборы» (3 надёжных прибора, работающих на 100%).
+ * Сейсмограф, Компас полюсов и Песочные часы.
  */
 
-import { playSeismoThud, playBell, playTick, playSparkle, speak } from './sound.js';
+import { playSeismoThud, playBell, playTick, speak } from './sound.js';
 import { iconSvg } from './icons.js';
 
 export function mountToolsTab(container, app) {
   let activeTool = 'seismo';
   let rafId = null;
-  let micStream = null;
-  let micCtx = null;
-  let micAnalyser = null;
-  let quietInterval = null;
   let timerInterval = null;
   let motionHandler = null;
   let orientHandler = null;
 
   const seismo = { history: new Array(72).fill(0), peak: 0 };
-  const ear = { level: 0.14, live: false, quietActive: false, quietSec: 0 };
   const compass = { heading: 0 };
   const hourglass = { total: 60, left: 60, running: false };
 
   function cleanup() {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
-    if (quietInterval) { clearInterval(quietInterval); quietInterval = null; }
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
     if (motionHandler) { window.removeEventListener('devicemotion', motionHandler); motionHandler = null; }
     if (orientHandler) { window.removeEventListener('deviceorientation', orientHandler); orientHandler = null; }
-    if (micStream) { micStream.getTracks().forEach((t) => t.stop()); micStream = null; }
-    if (micCtx) { micCtx.close().catch(() => {}); micCtx = null; micAnalyser = null; }
   }
 
   function pushSeismo(amp) {
@@ -45,9 +37,8 @@ export function mountToolsTab(container, app) {
   function render() {
     cleanup();
     container.innerHTML = `
-      <div class="tool-tabs cols-4">
+      <div class="tool-tabs cols-3">
         <button class="pill-btn ${activeTool === 'seismo' ? 'active' : ''}" type="button" data-tool="seismo">${iconSvg('activity', { size: 14 })} Дрожь</button>
-        <button class="pill-btn ${activeTool === 'ear' ? 'active' : ''}" type="button" data-tool="ear">${iconSvg('ear', { size: 14 })} Тишина</button>
         <button class="pill-btn ${activeTool === 'compass' ? 'active' : ''}" type="button" data-tool="compass">${iconSvg('compass', { size: 14 })} Компас</button>
         <button class="pill-btn ${activeTool === 'timer' ? 'active' : ''}" type="button" data-tool="timer">${iconSvg('hourglass', { size: 14 })} Часы</button>
       </div>
@@ -62,7 +53,6 @@ export function mountToolsTab(container, app) {
 
     const body = container.querySelector('#tool-body');
     if (activeTool === 'seismo') mountSeismo(body);
-    else if (activeTool === 'ear') mountEar(body);
     else if (activeTool === 'compass') mountCompass(body);
     else mountHourglass(body);
   }
@@ -101,10 +91,20 @@ export function mountToolsTab(container, app) {
       app.recordTool('seismoDone', Math.round(seismo.peak * 100));
     });
     body.querySelector('#seismo-start').addEventListener('click', async () => {
-      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+      if (typeof DeviceMotionEvent === 'undefined') {
+        app.showToast('Без датчика', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
+        return;
+      }
+      if (typeof DeviceMotionEvent.requestPermission === 'function') {
         try {
-          if ((await DeviceMotionEvent.requestPermission()) !== 'granted') return;
-        } catch { return; }
+          if ((await DeviceMotionEvent.requestPermission()) !== 'granted') {
+            app.showToast('Нет доступа', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
+            return;
+          }
+        } catch {
+          app.showToast('Нет доступа', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
+          return;
+        }
       }
       motionHandler = (e) => {
         const a = e.acceleration || e.accelerationIncludingGravity;
@@ -142,103 +142,6 @@ export function mountToolsTab(container, app) {
     loop();
   }
 
-  function mountEar(body) {
-    body.innerHTML = `
-      <div class="tool-card">
-        <div class="tool-head">
-          <h2>Ухо природы</h2>
-          <button class="voice-fab" type="button" id="t-say" aria-label="Послушать">${iconSvg('volumeOn', { size: 18 })}</button>
-        </div>
-        <p class="tool-sub">Игра «10 секунд тишины»: замри как лесной лисёнок и послушай мир вокруг!</p>
-        <div class="watch-dial">
-          <div class="eq-bars" id="eq-bars">
-            ${new Array(12).fill(0).map(() => '<div class="eq-bar" style="height:10px;"></div>').join('')}
-          </div>
-          <div class="tool-metric" id="ear-label" style="color:#FFE099;">Шёпот ветра</div>
-        </div>
-        <div class="quiet-pill" id="quiet-box">Готов попробовать 10 секунд тишины?</div>
-        <div class="photo-actions-row">
-          <button class="btn-main" type="button" id="ear-mic">${iconSvg('mic', { size: 18 })} Микрофон</button>
-          <button class="btn-gold" type="button" id="ear-quiet">${iconSvg('ear', { size: 18 })} 10 сек тишины</button>
-        </div>
-        <label class="demo-slider-row">
-          <span>Проверка без микрофона:</span>
-          <input type="range" min="0" max="100" value="14" id="ear-demo" />
-        </label>
-      </div>
-    `;
-    const bars = [...body.querySelectorAll('.eq-bar')];
-    const label = body.querySelector('#ear-label');
-    const qbox = body.querySelector('#quiet-box');
-
-    body.querySelector('#t-say').addEventListener('click', () =>
-      speak('Игра 10 секунд тишины! Попробуй сидеть очень тихо и послушать звуки вокруг.')
-    );
-    body.querySelector('#ear-demo').addEventListener('input', (e) => {
-      ear.live = false;
-      ear.level = Number(e.target.value) / 100;
-    });
-    body.querySelector('#ear-mic').addEventListener('click', async () => {
-      if (!navigator.mediaDevices?.getUserMedia) return;
-      try {
-        micStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-        micCtx = new (window.AudioContext || window.webkitAudioContext)();
-        const src = micCtx.createMediaStreamSource(micStream);
-        micAnalyser = micCtx.createAnalyser();
-        micAnalyser.fftSize = 256;
-        src.connect(micAnalyser);
-        ear.live = true;
-        app.showToast('Микрофон включён', 'Пошепчи или посиди тихо.', 'ear');
-      } catch {
-        app.showToast('Нет доступа', 'Используй ползунок проверки.', 'ear');
-      }
-    });
-    body.querySelector('#ear-quiet').addEventListener('click', () => {
-      ear.quietActive = true;
-      ear.quietSec = 0;
-      if (quietInterval) clearInterval(quietInterval);
-      quietInterval = setInterval(() => {
-        if (ear.level < 0.35) {
-          ear.quietSec += 0.25;
-          qbox.textContent = `Умница! Тишина: ${Math.min(10, Math.floor(ear.quietSec))} / 10 сек`;
-          if (ear.quietSec >= 10) {
-            ear.quietActive = false;
-            clearInterval(quietInterval);
-            playSparkle();
-            qbox.textContent = 'Победа! 10 секунд тишины пройдены!';
-            app.recordTool('quietWon', 1);
-            app.burstParticles(window.innerWidth / 2, window.innerHeight * 0.4, 30);
-          }
-        } else {
-          ear.quietSec = 0;
-          qbox.textContent = 'Стало громко — попробуем снова!';
-        }
-      }, 250);
-    });
-
-    const data = new Uint8Array(128);
-    let t = 0;
-    const loop = () => {
-      t += 0.12;
-      if (ear.live && micAnalyser) {
-        micAnalyser.getByteTimeDomainData(data);
-        let sum = 0;
-        for (let i = 0; i < data.length; i++) { const v = (data[i] - 128) / 128; sum += v * v; }
-        ear.level = Math.min(1, Math.sqrt(sum / data.length) * 3.8);
-      }
-      bars.forEach((b, i) => {
-        const wave = 0.5 + 0.5 * Math.sin(t + i * 0.65);
-        const h = Math.max(8, Math.min(72, ear.level * 76 * (0.55 + wave * 0.55)));
-        b.style.height = `${h}px`;
-        b.style.background = ear.level < 0.35 ? 'linear-gradient(180deg,#7CF2CA,#29A886)' : ear.level < 0.68 ? 'linear-gradient(180deg,#FFE28A,#E3883A)' : 'linear-gradient(180deg,#FF9B7A,#D94A32)';
-      });
-      const pct = Math.round(ear.level * 100);
-      label.textContent = pct < 25 ? 'Шёпот ветра' : pct < 50 ? 'Пение птички' : pct < 75 ? 'Разговор друзей' : 'Рёв вулкана!';
-      rafId = requestAnimationFrame(loop);
-    };
-    loop();
-  }
-
   function mountCompass(body) {
     body.innerHTML = `
       <div class="tool-card">
@@ -268,7 +171,6 @@ export function mountToolsTab(container, app) {
       ctx.beginPath(); ctx.arc(0, 0, 132, 0, Math.PI * 2); ctx.fillStyle = '#0F2621'; ctx.fill();
 
       ctx.rotate((-compass.heading * Math.PI) / 180);
-      // Деления каждые 15°
       for (let d = 0; d < 360; d += 15) {
         const a = (d * Math.PI) / 180;
         const maj = d % 90 === 0;
@@ -285,7 +187,6 @@ export function mountToolsTab(container, app) {
       ctx.fillText('С', 0, -90); ctx.fillText('Ю', 0, 90);
       ctx.fillText('В', 90, 0); ctx.fillText('З', -90, 0);
 
-      // Стрелка с объёмным разделением граней
       ctx.beginPath(); ctx.moveTo(0, -76); ctx.lineTo(18, 0); ctx.lineTo(0, -6); ctx.closePath(); ctx.fillStyle = '#E05B38'; ctx.fill();
       ctx.beginPath(); ctx.moveTo(0, -76); ctx.lineTo(-18, 0); ctx.lineTo(0, -6); ctx.closePath(); ctx.fillStyle = '#B83C20'; ctx.fill();
       ctx.beginPath(); ctx.moveTo(0, 76); ctx.lineTo(18, 0); ctx.lineTo(0, 6); ctx.closePath(); ctx.fillStyle = '#F6EAD0'; ctx.fill();
@@ -369,11 +270,9 @@ export function mountToolsTab(container, app) {
     function drawGlass() {
       const ratio = hourglass.total ? hourglass.left / hourglass.total : 0;
       ctx.clearRect(0, 0, 220, 260);
-      // Латунные крышки
       ctx.fillStyle = '#D9A84E';
       ctx.beginPath(); ctx.roundRect(42, 18, 136, 16, 6); ctx.fill();
       ctx.beginPath(); ctx.roundRect(42, 226, 136, 16, 6); ctx.fill();
-      // Колба
       ctx.save();
       ctx.beginPath();
       ctx.moveTo(58, 34); ctx.lineTo(162, 34);
@@ -387,11 +286,9 @@ export function mountToolsTab(container, app) {
       ctx.fill();
       ctx.clip();
 
-      // Верхний песок
       const topH = 88 * ratio;
       ctx.fillStyle = '#F2C166';
       ctx.fillRect(50, 128 - topH, 120, topH + 2);
-      // Нижний песок
       const botH = 86 * (1 - ratio);
       ctx.beginPath();
       ctx.moveTo(50, 226);
@@ -399,13 +296,11 @@ export function mountToolsTab(container, app) {
       ctx.lineTo(170, 226);
       ctx.closePath();
       ctx.fill();
-      // Струйка
       if (hourglass.running && ratio > 0) {
         ctx.fillRect(108.5, 126, 3, 100);
       }
       ctx.restore();
 
-      // Стеклянный контур
       ctx.strokeStyle = 'rgba(255, 244, 214, 0.72)';
       ctx.lineWidth = 3;
       ctx.beginPath();

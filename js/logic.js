@@ -137,6 +137,7 @@ export function extractPaletteFromPixels(rgbaData, width, height, count = 4) {
   const picked = [];
   for (const cand of sorted) {
     if (picked.length >= count) break;
+    if (picked.some((p) => p.name === cand.name)) continue;
     const tooClose = picked.some(
       (p) => Math.hypot(p.r - cand.r, p.g - cand.g, p.b - cand.b) < 58
     );
@@ -145,7 +146,15 @@ export function extractPaletteFromPixels(rgbaData, width, height, count = 4) {
     }
   }
 
-  // Если фото почти однотонное — добираем ближайшие без строгого порога
+  // Если уникальных названий меньше — добираем ближайшие без дублирования названий
+  for (const cand of sorted) {
+    if (picked.length >= count) break;
+    if (!picked.some((p) => p.name === cand.name) && !picked.some((p) => p.hex === cand.hex)) {
+      picked.push({ r: cand.r, g: cand.g, b: cand.b, hex: cand.hex, name: cand.name });
+    }
+  }
+
+  // На совсем однотонном кадре добираем уникальные hex
   for (const cand of sorted) {
     if (picked.length >= count) break;
     if (!picked.some((p) => p.hex === cand.hex)) {
@@ -272,9 +281,6 @@ export function buildLocalPhotoAnalysis(palette, mode, epochId) {
   }
   if (mode === 'biolum') {
     return `Вот так это место светилось бы на глубине океана! В темноте живые организмы зажигают огоньки, чтобы общаться. Какие линии на фото сияют ярче всего?`;
-  }
-  if (mode === 'thermal') {
-    return `Похоже на карту жара! Красные и жёлтые участки — самые светлые и «горячие», а синие — «холодные». Проверь рукой: правда ли там разная температура?`;
   }
   if (mode === 'portal') {
     return `Под этим местом глубоко внизу тянутся корни, камни, пещеры и горячая мантия! Если бы можно было спуститься вниз на лифте, что бы ты взял с собой?`;

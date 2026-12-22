@@ -82,8 +82,6 @@ export function playModeFx(mode) {
   if (mode === 'biolum') {
     tone({ freq: 392, dur: 0.35, type: 'sine', gainPeak: 0.09 });
     tone({ freq: 587, dur: 0.35, type: 'sine', gainPeak: 0.07, delay: 0.08 });
-  } else if (mode === 'thermal') {
-    tone({ freq: 220, freqEnd: 440, dur: 0.22, type: 'sawtooth', gainPeak: 0.05 });
   } else if (mode === 'fossil') {
     tone({ freq: 260, freqEnd: 110, dur: 0.14, type: 'triangle', gainPeak: 0.14 });
   } else {

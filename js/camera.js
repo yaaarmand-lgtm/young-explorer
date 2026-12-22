@@ -1,10 +1,10 @@
 /**
  * Вкладка 1: «Волшебная камера» (3D-диорамы + чистый iPhone Camera UX).
- * 6 офлайн-режимов, стирание настоящего пальцем в «Машине времени» со светящейся
- * золотой кистью, 3D-портал вглубь Земли, выдвижные наклейки и бесплатный Vision ИИ.
+ * 5 честных офлайн-режимов: стирание настоящего пальцем в «Машине времени»,
+ * 3D-портал вглубь Земли, окаменелость, свечение глубины и палитра природы.
  */
 
-import { CAMERA_MODES, EPOCHS, STICKERS } from './data.js';
+import { CAMERA_MODES, EPOCHS } from './data.js';
 import { extractPaletteFromPixels, buildLocalPhotoAnalysis, askFreeVisionAi } from './logic.js';
 import { playShutter, playModeFx, speak, playSparkle } from './sound.js';
 import { iconSvg, CAMERA_MODE_ICON } from './icons.js';
@@ -63,8 +63,6 @@ const camState = {
   sourceCanvas: null,
   pastCanvas: null,
   maskCanvas: null,
-  stickers: [],
-  stickersOpen: false,
   palette: [],
   aiText: '',
   aiSource: 'local',
@@ -178,29 +176,6 @@ function drawBiolum(ctx, srcCanvas) {
   }
 }
 
-function drawThermal(ctx, srcCanvas) {
-  const tmp = createOffscreen();
-  const tctx = tmp.getContext('2d');
-  tctx.drawImage(srcCanvas, 0, 0);
-  const src = tctx.getImageData(0, 0, CANVAS_W, CANVAS_H);
-  const d = src.data;
-  for (let i = 0; i < d.length; i += 4) {
-    const v = (0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2]) / 255;
-    let r = 0, g = 0, b = 0;
-    if (v < 0.25) { const t = v / 0.25; r = 18 * t; g = 16 + 20 * t; b = 70 + 135 * t; }
-    else if (v < 0.5) { const t = (v - 0.25) / 0.25; r = 18 + 165 * t; g = 36 - 10 * t; b = 205 - 80 * t; }
-    else if (v < 0.75) { const t = (v - 0.5) / 0.25; r = 183 + 72 * t; g = 26 + 135 * t; b = 125 - 105 * t; }
-    else { const t = (v - 0.75) / 0.25; r = 255; g = 161 + 94 * t; b = 20 + 215 * t; }
-    d[i] = r; d[i + 1] = g; d[i + 2] = b;
-  }
-  ctx.putImageData(src, 0, 0);
-
-  const cx = CANVAS_W / 2, cy = CANVAS_H / 2;
-  ctx.strokeStyle = 'rgba(255,255,255,0.88)';
-  ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(cx, cy, 22, 0, Math.PI * 2); ctx.stroke();
-}
-
 function drawPortal(ctx, srcCanvas, portalImg) {
   ctx.drawImage(srcCanvas, 0, 0);
   const px = camState.portalX;
@@ -241,23 +216,10 @@ function drawPortal(ctx, srcCanvas, portalImg) {
   ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.stroke();
 }
 
-function drawStickers(ctx) {
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  for (const st of camState.stickers) {
-    ctx.font = `${st.size || 60}px -apple-system, sans-serif`;
-    ctx.fillText(st.emoji, st.x, st.y);
-  }
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-}
-
 export function resetCameraState() {
   camState.mode = 'time_machine';
   camState.epochId = 'dinosaurs';
   camState.hasCustomPhoto = false;
-  camState.stickers = [];
-  camState.stickersOpen = false;
   camState.palette = [];
   camState.aiText = '';
   camState.aiSource = 'local';
@@ -344,15 +306,11 @@ export function mountCameraTab(container, app) {
       drawFossil(ctx, camState.sourceCanvas);
     } else if (camState.mode === 'biolum') {
       drawBiolum(ctx, camState.sourceCanvas);
-    } else if (camState.mode === 'thermal') {
-      drawThermal(ctx, camState.sourceCanvas);
     } else if (camState.mode === 'portal') {
       drawPortal(ctx, camState.sourceCanvas, camState.portalImg);
     } else {
       ctx.drawImage(camState.sourceCanvas, 0, 0);
     }
-
-    drawStickers(ctx);
   }
 
   function loadImageFile(file) {
@@ -414,7 +372,6 @@ export function mountCameraTab(container, app) {
             `
                 : ''
             }
-            <button class="cam-glass-btn" type="button" id="cam-toggle-stickers" aria-label="Наклейки" title="Наклейки">${iconSvg('sticker', { size: 16 })}</button>
           </div>
         </div>
 
@@ -423,17 +380,6 @@ export function mountCameraTab(container, app) {
           <button class="cam-glass-btn" type="button" id="cam-say-hint" aria-label="Послушать">${iconSvg('volumeOn', { size: 15 })}</button>
         </div>
       </div>
-
-      ${
-        camState.stickersOpen
-          ? `
-        <div class="sticker-drawer">
-          ${STICKERS.map((s) => `<button class="sticker-chip" type="button" data-add-sticker="${s.emoji}" title="${s.label}">${s.emoji}</button>`).join('')}
-          ${camState.stickers.length ? `<button class="pill-btn" type="button" id="cam-clear-stickers">Убрать</button>` : ''}
-        </div>
-      `
-          : ''
-      }
 
       <div class="mode-strip" role="tablist" aria-label="Режимы камеры">
         ${CAMERA_MODES.map(
@@ -470,10 +416,21 @@ export function mountCameraTab(container, app) {
               (c) => `
             <div class="swatch-card">
               <div class="swatch-dot" style="background:${c.hex};"></div>
-              <div><strong>${c.name}</strong><small>${c.hex}</small></div>
+              <strong>${c.name}</strong>
             </div>`
             )
             .join('')}
+        </div>
+      `
+          : ''
+      }
+
+      ${
+        modeInfo.fact
+          ? `
+        <div class="mode-fact-card">
+          <p>${modeInfo.fact}</p>
+          <button class="voice-fab" type="button" id="cam-say-fact" aria-label="Послушать факт">${iconSvg('volumeOn', { size: 16 })}</button>
         </div>
       `
           : ''
@@ -613,35 +570,12 @@ export function mountCameraTab(container, app) {
       paintMain();
     });
 
-    container.querySelector('#cam-toggle-stickers')?.addEventListener('click', () => {
-      camState.stickersOpen = !camState.stickersOpen;
-      render();
-    });
-
-    container.querySelectorAll('[data-add-sticker]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        camState.stickers.push({
-          emoji: btn.dataset.addSticker,
-          x: 120 + ((camState.stickers.length * 73) % (CANVAS_W - 240)),
-          y: 120 + ((camState.stickers.length * 61) % (CANVAS_H - 240)),
-          size: 62,
-        });
-        playSparkle();
-        paintMain();
-        if (camState.stickers.length === 1) render();
-      });
-    });
-
-    container.querySelector('#cam-clear-stickers')?.addEventListener('click', () => {
-      camState.stickers = [];
-      render();
-    });
-
     container.querySelector('#cam-file-input')?.addEventListener('change', (e) => {
       loadImageFile(e.target.files?.[0]);
     });
 
     container.querySelector('#cam-say-hint')?.addEventListener('click', () => speak(modeInfo.hint));
+    container.querySelector('#cam-say-fact')?.addEventListener('click', () => speak(modeInfo.fact));
     container.querySelector('#cam-say-ai')?.addEventListener('click', () => speak(camState.aiText));
 
     container.querySelector('#cam-ai-btn')?.addEventListener('click', async () => {

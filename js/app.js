@@ -124,10 +124,10 @@ const app = {
   },
 
   recordModeUsed(modeId) {
-    const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
     if (!this.state.counters.modesUsed.includes(modeId)) {
       this.state.counters.modesUsed.push(modeId);
-      this.persist().then(() => this.notifyNewReady(prev));
+      // Без навязчивых тостов за каждый клик по режиму — тихая точка на вкладке «Нашивки»
+      this.persist();
     }
   },
 
@@ -139,9 +139,6 @@ const app = {
     }
     if (key === 'seismoDone' && val > (this.state.counters.bestSeismo || 0)) {
       this.state.counters.bestSeismo = val; changed = true;
-    }
-    if (key === 'quietWon' && !this.state.counters.quietWon) {
-      this.state.counters.quietWon = 1; changed = true;
     }
     if (key === 'compassDone' && !this.state.counters.compassDone) {
       this.state.counters.compassDone = 1; changed = true;

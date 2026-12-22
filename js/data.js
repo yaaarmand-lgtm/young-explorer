@@ -4,12 +4,11 @@
  */
 
 export const CAMERA_MODES = [
-  { id: 'time_machine', label: 'Время', fullTitle: 'Машина времени Земли', icon: '⏳', hint: 'Потри экран пальцем, чтобы увидеть прошлое!' },
-  { id: 'fossil', label: 'Камень', fullTitle: 'Преврати в окаменелость', icon: '🦴', hint: 'Твоё фото станет древним отпечатком в камне.' },
-  { id: 'biolum', label: 'Океан', fullTitle: 'Свечение глубины', icon: '🪼', hint: 'Так мир видят глубоководные рыбы в темноте!' },
-  { id: 'thermal', label: 'Жар', fullTitle: 'Тепловизор вулкана', icon: '🌋', hint: 'Где здесь теплее, а где холоднее?' },
-  { id: 'portal', label: 'Портал', fullTitle: 'Портал под ноги', icon: '🕳️', hint: 'Двигай пальцем круглый люк вглубь Земли!' },
-  { id: 'palette', label: 'Цвета', fullTitle: 'Охотник за цветами', icon: '🎨', hint: 'Камера найдёт 4 главных цвета природы.' },
+  { id: 'time_machine', label: 'Время', fullTitle: 'Машина времени Земли', hint: 'Потри экран пальцем, чтобы увидеть прошлое!' },
+  { id: 'portal', label: 'Портал', fullTitle: 'Портал под ноги', hint: 'Двигай пальцем круглый люк вглубь Земли!', fact: 'Под травой и океаном скрыты кора, горячая мантия и раскалённое ядро планеты.' },
+  { id: 'fossil', label: 'Камень', fullTitle: 'Отпечаток в камне', hint: 'Снимок превращается в древнюю окаменелость.', fact: 'Миллионы лет назад листья и ракушки попадали в ил и становились каменными отпечатками.' },
+  { id: 'biolum', label: 'Океан', fullTitle: 'Свечение глубины', hint: 'Так светятся обитатели тёмного океана!', fact: 'На большой глубине нет солнечного света, поэтому медузы и рыбы сами зажигают огоньки.' },
+  { id: 'palette', label: 'Цвета', fullTitle: 'Палитра природы', hint: 'Камера найдёт 4 главных цвета в кадре.' },
 ];
 
 export const EPOCHS = [
@@ -17,7 +16,6 @@ export const EPOCHS = [
     id: 'ice_age',
     title: 'Ледниковый период',
     when: '10 000 лет назад',
-    icon: '🦣',
     tint: [148, 204, 245],
     voice: 'Мы попали в Ледниковый период! Вокруг хрустит снег, дует морозный ветер, а вдалеке шагает пушистый мамонт.',
     description: 'Тогда даже там, где сейчас лето, лежали огромные снега и бродили мамонты.',
@@ -26,7 +24,6 @@ export const EPOCHS = [
     id: 'dinosaurs',
     title: 'Эпоха динозавров',
     when: '100 млн лет назад',
-    icon: '🦕',
     tint: [130, 212, 128],
     voice: 'Добро пожаловать в эпоху динозавров! Стало тепло и зелено, всюду растут высокие папоротники, а в небе летит птеродактиль.',
     description: 'Миллионы лет назад здесь шумели папоротники и жили удивительные ящеры.',
@@ -35,7 +32,6 @@ export const EPOCHS = [
     id: 'volcanoes',
     title: 'Земля вулканов',
     when: '300 млн лет назад',
-    icon: '🌋',
     tint: [255, 130, 62],
     voice: 'Ого, как жарко! Это Земля вулканов. Небо светится огнём, а в трещинах камня блестит горячая лава.',
     description: 'Когда-то Земля была намного горячее, и всюду дымились вулканы.',
@@ -44,22 +40,10 @@ export const EPOCHS = [
     id: 'ancient_ocean',
     title: 'Древний океан',
     when: '500 млн лет назад',
-    icon: '🐙',
     tint: [48, 178, 208],
     voice: 'Буль-буль! На этом месте плескался древний океан. В воде плавали первые медузы и смешные трилобиты.',
     description: 'Даже там, где сейчас суша, очень давно могло быть тёплое море.',
   },
-];
-
-export const STICKERS = [
-  { id: 'loupe', emoji: '🔍', label: 'Лупа' },
-  { id: 'dino', emoji: '🦖', label: 'Динозавр' },
-  { id: 'compass', emoji: '🧭', label: 'Компас' },
-  { id: 'leaf', emoji: '🌿', label: 'Листок' },
-  { id: 'crystal', emoji: '💎', label: 'Кристалл' },
-  { id: 'flame', emoji: '🔥', label: 'Огонёк' },
-  { id: 'shell', emoji: '🐚', label: 'Ракушка' },
-  { id: 'star', emoji: '⭐', label: 'Звезда' },
 ];
 
 export const EXPERIMENT_CATEGORIES = [
@@ -76,11 +60,10 @@ export const EXPERIMENTS = [
     title: 'Кристалл на ниточке',
     category: 'kitchen',
     duration: '5 мин',
-    emoji: '🧂',
     items: [
-      { icon: '🥛', name: 'Стакан тёплой воды' },
-      { icon: '🧂', name: 'Много соли' },
-      { icon: '🧵', name: 'Ниточка и карандаш' },
+      { name: 'Стакан тёплой воды' },
+      { name: 'Много соли' },
+      { name: 'Ниточка и карандаш' },
     ],
     steps: [
       'Раствори в тёплой воде 4 ложки соли и хорошо размешай.',
@@ -95,10 +78,9 @@ export const EXPERIMENTS = [
     title: 'Как растут горы',
     category: 'kitchen',
     duration: '3 мин',
-    emoji: '⛰️',
     items: [
-      { icon: '🧺', name: '4 полотенца разных цветов' },
-      { icon: '👐', name: 'Две сильные ладошки' },
+      { name: '4 полотенца разных цветов' },
+      { name: 'Две сильные ладошки' },
     ],
     steps: [
       'Сложи полотенца ровной стопкой на столе — это слои земли.',
@@ -113,11 +95,10 @@ export const EXPERIMENTS = [
     title: 'Шипучий вулкан',
     category: 'kitchen',
     duration: '5 мин',
-    emoji: '🌋',
     items: [
-      { icon: '🥤', name: 'Кружка в тарелке' },
-      { icon: '🥄', name: 'Ложка соды' },
-      { icon: '🍋', name: 'Лимонный сок или уксус (с родителем)' },
+      { name: 'Кружка в тарелке' },
+      { name: 'Ложка соды' },
+      { name: 'Лимонный сок или уксус (с родителем)' },
     ],
     steps: [
       'Поставь кружку на большую тарелку, чтобы пена не убежала.',
@@ -132,10 +113,9 @@ export const EXPERIMENTS = [
     title: 'Земля в разрезе',
     category: 'kitchen',
     duration: '10 мин',
-    emoji: '🌍',
     items: [
-      { icon: '🟡', name: 'Пластилин 4 цветов' },
-      { icon: '🧵', name: 'Прочная нитка' },
+      { name: 'Пластилин 4 цветов' },
+      { name: 'Прочная нитка' },
     ],
     steps: [
       'Скатай жёлтый шарик (ядро), оберни его оранжевым (внешнее ядро).',
@@ -150,10 +130,9 @@ export const EXPERIMENTS = [
     title: 'Поймай тень',
     category: 'walk',
     duration: '5 мин',
-    emoji: '🌤️',
     items: [
-      { icon: '🧸', name: 'Игрушка или палочка' },
-      { icon: '🖍️', name: 'Мелок или листок' },
+      { name: 'Игрушка или палочка' },
+      { name: 'Мелок или листок' },
     ],
     steps: [
       'Поставь игрушку на солнце и обведи её тень.',
@@ -168,10 +147,9 @@ export const EXPERIMENTS = [
     title: 'Детектив камней',
     category: 'walk',
     duration: '7 мин',
-    emoji: '🪨',
     items: [
-      { icon: '🪨', name: '2 разных камешка' },
-      { icon: '🔍', name: 'Лупа (или камера)' },
+      { name: '2 разных камешка' },
+      { name: 'Лупа (или камера)' },
     ],
     steps: [
       'Найди один гладкий камешек и один шершавый.',
@@ -186,11 +164,10 @@ export const EXPERIMENTS = [
     title: 'Секретный узор листа',
     category: 'walk',
     duration: '5 мин',
-    emoji: '🍂',
     items: [
-      { icon: '🍃', name: 'Упавший листок' },
-      { icon: '📄', name: 'Белая бумага' },
-      { icon: '🖍️', name: 'Восковой мелок' },
+      { name: 'Упавший листок' },
+      { name: 'Белая бумага' },
+      { name: 'Восковой мелок' },
     ],
     steps: [
       'Положи листок под белый листок бумаги жилками вверх.',
@@ -205,10 +182,9 @@ export const EXPERIMENTS = [
     title: 'Кто спит под листом?',
     category: 'walk',
     duration: '5 мин',
-    emoji: '🐞',
     items: [
-      { icon: '👀', name: 'Внимательные глаза' },
-      { icon: '📷', name: 'Камера телефона' },
+      { name: 'Внимательные глаза' },
+      { name: 'Камера телефона' },
     ],
     steps: [
       'Аккуратно приподними старый листок или камешек в парке.',
@@ -223,11 +199,10 @@ export const EXPERIMENTS = [
     title: 'Домашняя радуга',
     category: 'flashlight',
     duration: '4 мин',
-    emoji: '🌈',
     items: [
-      { icon: '🔦', name: 'Фонарик телефона' },
-      { icon: '🥛', name: 'Стакан чистой воды' },
-      { icon: '📄', name: 'Белый листок' },
+      { name: 'Фонарик телефона' },
+      { name: 'Стакан чистой воды' },
+      { name: 'Белый листок' },
     ],
     steps: [
       'Поставь стакан воды на белый листок в полумраке.',
@@ -242,11 +217,10 @@ export const EXPERIMENTS = [
     title: 'Почему в глубине темно?',
     category: 'flashlight',
     duration: '4 мин',
-    emoji: '🌊',
     items: [
-      { icon: '🥛', name: 'Стакан воды' },
-      { icon: '🥄', name: 'Капля молока' },
-      { icon: '🔦', name: 'Фонарик' },
+      { name: 'Стакан воды' },
+      { name: 'Капля молока' },
+      { name: 'Фонарик' },
     ],
     steps: [
       'Посвети фонариком через чистую воду — свет проходит легко!',
@@ -261,10 +235,9 @@ export const EXPERIMENTS = [
     title: 'Световой привет',
     category: 'flashlight',
     duration: '3 мин',
-    emoji: '🪼',
     items: [
-      { icon: '🔦', name: 'Фонарик' },
-      { icon: '🛋️', name: 'Тёмная комната или шалаш' },
+      { name: 'Фонарик' },
+      { name: 'Тёмная комната или шалаш' },
     ],
     steps: [
       'Выключи свет и договорись о сигнале: два коротких «миг-миг» — «Привет!».',
@@ -279,10 +252,9 @@ export const EXPERIMENTS = [
     title: 'Охота за зайчиками',
     category: 'flashlight',
     duration: '3 мин',
-    emoji: '💎',
     items: [
-      { icon: '🔦', name: 'Фонарик' },
-      { icon: '🥃', name: 'Гранёный стакан или кубик сахара' },
+      { name: 'Фонарик' },
+      { name: 'Гранёный стакан или кубик сахара' },
     ],
     steps: [
       'Поставь стакан на стол и посвети на него с разных сторон.',
@@ -297,11 +269,10 @@ export const EXPERIMENTS = [
     title: 'Пузырьки прошлого',
     category: 'ice_water',
     duration: '5 мин + холод',
-    emoji: '🧊',
     items: [
-      { icon: '🥤', name: 'Газированная вода' },
-      { icon: '🧊', name: 'Формочка для льда' },
-      { icon: '🔦', name: 'Фонарик' },
+      { name: 'Газированная вода' },
+      { name: 'Формочка для льда' },
+      { name: 'Фонарик' },
     ],
     steps: [
       'Налей немного газировки в формочку и заморозь.',
@@ -316,10 +287,9 @@ export const EXPERIMENTS = [
     title: 'Тайна айсберга',
     category: 'ice_water',
     duration: '4 мин',
-    emoji: '🏔️',
     items: [
-      { icon: '🥣', name: 'Миска с водой' },
-      { icon: '🧊', name: 'Кубик льда' },
+      { name: 'Миска с водой' },
+      { name: 'Кубик льда' },
     ],
     steps: [
       'Опусти кубик льда в миску с водой.',
@@ -334,10 +304,9 @@ export const EXPERIMENTS = [
     title: 'Спасательный жилет мандарина',
     category: 'ice_water',
     duration: '4 мин',
-    emoji: '🍊',
     items: [
-      { icon: '🍊', name: 'Мандарин или апельсин' },
-      { icon: '🥣', name: 'Глубокая миска с водой' },
+      { name: 'Мандарин или апельсин' },
+      { name: 'Глубокая миска с водой' },
     ],
     steps: [
       'Опусти мандарин в кожуре в воду — он плавает!',
@@ -352,10 +321,9 @@ export const EXPERIMENTS = [
     title: 'Как сжимает океан',
     category: 'ice_water',
     duration: '3 мин',
-    emoji: '🧽',
     items: [
-      { icon: '🧽', name: 'Мягкая губка' },
-      { icon: '👐', name: 'Ладошки' },
+      { name: 'Мягкая губка' },
+      { name: 'Ладошки' },
     ],
     steps: [
       'Сожми губку двумя пальцами с одного бока.',
@@ -420,111 +388,62 @@ export const STORIES = [
 
 export const CURATED_LINKS = [
   {
-    id: 'link_deep_sea',
-    title: 'Шкала глубин океана (Neal.fun)',
-    category: 'Океан',
-    icon: '🐋',
-    url: 'https://neal.fun/deep-sea/',
-    desc: 'Интерактивный спуск от поверхности до Марианской впадины с реальными животными и глубинами.',
-  },
-  {
     id: 'link_penguin_cam',
     title: 'Живая камера с пингвинами',
     category: 'Веб-камера',
-    icon: '🐧',
     url: 'https://www.montereybayaquarium.org/animals/live-cams/penguin-cam',
-    desc: 'Прямая трансляция из океанариума Монтерей-Бей — можно наблюдать, как ныряют пингвины.',
+    desc: 'Прямая трансляция из океанариума — можно наблюдать, как ныряют пингвины.',
   },
   {
     id: 'link_jelly_cam',
-    title: 'Камера с медузами',
+    title: 'Подводная камера с медузами',
     category: 'Веб-камера',
-    icon: '🪼',
     url: 'https://www.montereybayaquarium.org/animals/live-cams/jelly-cam',
-    desc: 'Успокаивающая подводная съёмка настоящих медуз для вечернего просмотра перед сном.',
-  },
-  {
-    id: 'link_nasa_kids',
-    title: 'NASA Space Place для детей',
-    category: 'Космос',
-    icon: '🚀',
-    url: 'https://spaceplace.nasa.gov/',
-    desc: 'Простые объяснения о планетах, вулканах и звёздах, игры и картинки (на английском, удобно смотреть вместе).',
-  },
-  {
-    id: 'link_natgeo',
-    title: 'National Geographic Kids',
-    category: 'Природа',
-    icon: '🦁',
-    url: 'https://kids.nationalgeographic.com/',
-    desc: 'Фотографии животных, факты о природе и короткие познавательные рубрики.',
+    desc: 'Спокойная подводная съёмка настоящих медуз для просмотра перед сном.',
   },
   {
     id: 'link_darwin',
     title: 'Дарвиновский музей (онлайн)',
     category: 'Музей',
-    icon: '🦴',
     url: 'https://www.darwinmuseum.ru/',
-    desc: 'Российский музей естественной истории: выставки, динозавры, виртуальные залы и семейные программы.',
+    desc: 'Российский музей естественной истории: динозавры, выставки и виртуальные залы.',
   },
   {
     id: 'link_paleo',
-    title: 'Палеонтологический музей в Москве',
+    title: 'Палеонтологический музей',
     category: 'Музей',
-    icon: '🦕',
     url: 'https://www.paleo.ru/',
     desc: 'Скелеты древних животных, отпечатки папоротников и история жизни на Земле.',
-  },
-  {
-    id: 'link_stars',
-    title: 'Звёздное небо онлайн (Stellarium Web)',
-    category: 'Космос',
-    icon: '✨',
-    url: 'https://stellarium-web.org/',
-    desc: 'Интерактивная карта созвездий: можно посмотреть, какие звёзды видны прямо сегодня вечером.',
   },
 ];
 
 export const BADGES = [
   { id: 'b_time', title: 'Путешественник во времени', icon: 'hourglass', color: '#2d6875', accent: '#c9f0ff', hint: 'Открой любую эпоху в «Машине времени» камеры.', rule: { type: 'mode', id: 'time_machine' } },
-  { id: 'b_fossil', title: 'Охотник за окаменелостями', icon: 'dino', color: '#7d522e', accent: '#f7d9a6', hint: 'Сделай каменный отпечаток в режиме «Камень».', rule: { type: 'mode', id: 'fossil' } },
-  { id: 'b_biolum', title: 'Свет глубины', icon: 'jelly', color: '#1b4770', accent: '#8af5ff', hint: 'Включи режим «Океан» в волшебной камере.', rule: { type: 'mode', id: 'biolum' } },
-  { id: 'b_thermal', title: 'Ловец жара', icon: 'flame', color: '#a3361f', accent: '#ffd080', hint: 'Проверь мир тепловизором в режиме «Жар».', rule: { type: 'mode', id: 'thermal' } },
   { id: 'b_portal', title: 'Вглубь Земли', icon: 'portal', color: '#6b3a24', accent: '#ffda88', hint: 'Открой «Портал под ноги» и загляни в недра.', rule: { type: 'mode', id: 'portal' } },
+  { id: 'b_fossil', title: 'Охотник за древностями', icon: 'dino', color: '#7d522e', accent: '#f7d9a6', hint: 'Сделай каменный отпечаток в режиме «Камень».', rule: { type: 'mode', id: 'fossil' } },
+  { id: 'b_biolum', title: 'Свет глубины', icon: 'jelly', color: '#1b4770', accent: '#8af5ff', hint: 'Включи режим «Океан» в волшебной камере.', rule: { type: 'mode', id: 'biolum' } },
   { id: 'b_palette', title: 'Собиратель красок', icon: 'palette', color: '#7d4469', accent: '#ffd6f0', hint: 'Собери палитру природы из 4 цветов.', rule: { type: 'mode', id: 'palette' } },
-  { id: 'b_seismo', title: 'Ловец дрожи', icon: 'wave', color: '#8f4f22', accent: '#ffe1a1', hint: 'Измерь землетрясение в приборе «Сейсмограф».', rule: { type: 'counter', key: 'seismoDone', min: 1 } },
-  { id: 'b_quiet', title: 'Ухо леса', icon: 'ear', color: '#2b6143', accent: '#d8f0a3', hint: 'Выдержи 10 секунд тишины в «Ухе природы»!', rule: { type: 'counter', key: 'quietWon', min: 1 } },
+  { id: 'b_seismo', title: 'Ловец дрожи', icon: 'wave', color: '#8f4f22', accent: '#ffe1a1', hint: 'Измерь дрожь земли в приборе «Дрожь».', rule: { type: 'counter', key: 'seismoDone', min: 1 } },
   { id: 'b_compass', title: 'Штурман полюсов', icon: 'compass', color: '#1f536b', accent: '#b7f0ff', hint: 'Найди север или юг с «Компасом».', rule: { type: 'counter', key: 'compassDone', min: 1 } },
   { id: 'b_exp_1', title: 'Первый опыт', icon: 'flask', color: '#456b2e', accent: '#e8e8a2', hint: 'Выполни любой опыт во вкладке «Опыты».', rule: { type: 'experiments', min: 1 } },
-  { id: 'b_exp_5', title: 'Профессор кухни', icon: 'star', color: '#8f6222', accent: '#fff0a8', hint: 'Выполни 5 разных опытов или миссий.', rule: { type: 'experiments', min: 5 } },
-  { id: 'b_voice', title: 'Голос учёного', icon: 'mic', color: '#8a394c', accent: '#ffd1dc', hint: 'Запиши свой первый голосовой рапорт!', rule: { type: 'audioNotes', min: 1 } },
-  { id: 'b_story_3', title: 'Слушатель историй', icon: 'book', color: '#53417a', accent: '#dfd1ff', hint: 'Послушай 3 мини-истории в «Кино и Мир».', rule: { type: 'stories', min: 3 } },
+  { id: 'b_exp_3', title: 'Мастер опытов', icon: 'star', color: '#8f6222', accent: '#fff0a8', hint: 'Выполни 3 разных опыта или миссии.', rule: { type: 'experiments', min: 3 } },
+  { id: 'b_story_3', title: 'Слушатель историй', icon: 'book', color: '#53417a', accent: '#dfd1ff', hint: 'Послушай 3 аудио-истории во вкладке «Мир».', rule: { type: 'stories', min: 3 } },
   { id: 'b_album_3', title: 'Коллекционер кадров', icon: 'camera', color: '#265c5c', accent: '#b2f7e8', hint: 'Сохрани 3 снимка в своём «Альбоме».', rule: { type: 'photos', min: 3 } },
-  { id: 'b_claimed_8', title: 'Мастер клуба', icon: 'medal', color: '#9c5a22', accent: '#ffe59c', hint: 'Собери 8 любых нашивок в свою коллекцию.', rule: { type: 'claimed', min: 8 } },
-  { id: 'b_all', title: 'Герой планеты', icon: 'crown', color: '#8c3322', accent: '#ffe385', hint: 'Собери 12 любых нашивок и получи корону клуба!', rule: { type: 'claimed', min: 12 } },
+  { id: 'b_hero', title: 'Герой клуба', icon: 'crown', color: '#8c3322', accent: '#ffe385', hint: 'Собери 6 любых нашивок и получи корону клуба!', rule: { type: 'claimed', min: 6 } },
 ];
 
 export const RANKS = [
   { min: 0, title: 'Новичок с лупой', note: 'Сделай первый снимок или опыт!' },
   { min: 3, title: 'Охотник за чудесами', note: 'Ты уже открываешь тайны вокруг.' },
   { min: 6, title: 'Полевой учёный', note: 'Твой альбом полон классных находок!' },
-  { min: 10, title: 'Капитан открытий', note: 'Тебя уважают и динозавры, и медузы!' },
-  { min: 13, title: 'Главный исследователь', note: 'Высшее звание Клуба юных исследователей!' },
-];
-
-export const AVATARS = [
-  { id: 'fox', label: 'Лисёнок', emoji: '🦊', bg: '#f2c191' },
-  { id: 'pup', label: 'Щенок', emoji: '🐶', bg: '#f0d8a8' },
-  { id: 'owl', label: 'Совёнок', emoji: '🦉', bg: '#d6cbe8' },
-  { id: 'penguin', label: 'Пингвин', emoji: '🐧', bg: '#bae3f2' },
-  { id: 'turtle', label: 'Черепашка', emoji: '🐢', bg: '#b8e0be' },
-  { id: 'hedgehog', label: 'Ежонок', emoji: '🦔', bg: '#e3ccb3' },
+  { min: 9, title: 'Капитан открытий', note: 'Тебя уважают и динозавры, и медузы!' },
+  { min: 11, title: 'Главный исследователь', note: 'Высшее звание Клуба юных исследователей!' },
 ];
 
 export const DIPLOMA_THEMES = [
-  { id: 'earth_explorer', title: 'Исследователь Земли', line1: 'Диплом', line2: 'юного исследователя', sub: 'За смелость, вопросы и открытия каждый день', ink: '#143d36', brass: '#91612d', accent: '#a84323', bg: '#fffbed' },
-  { id: 'lab_master', title: 'Мастер опытов', line1: 'Грамота', line2: 'мастера опытов', sub: 'За находчивость и домашнюю лабораторию', ink: '#3b2416', brass: '#9e6b29', accent: '#b85420', bg: '#fff7e8' },
-  { id: 'nature_hunter', title: 'Охотник за чудесами', line1: 'Удостоверение', line2: 'хранителя природы', sub: 'За добрые дела, снимки и заботу о мире', ink: '#143a4d', brass: '#3e7f8c', accent: '#1b6b78', bg: '#f2fbff' },
+  { id: 'earth_explorer', title: 'Исследователь Земли', shortTitle: 'Земля', line1: 'Диплом', line2: 'юного исследователя', sub: 'За смелость, вопросы и открытия каждый день', ink: '#143d36', brass: '#91612d', accent: '#a84323', bg: '#fffbed' },
+  { id: 'lab_master', title: 'Мастер опытов', shortTitle: 'Опыты', line1: 'Грамота', line2: 'мастера опытов', sub: 'За находчивость и домашнюю лабораторию', ink: '#3b2416', brass: '#9e6b29', accent: '#b85420', bg: '#fff7e8' },
+  { id: 'nature_hunter', title: 'Охотник за чудесами', shortTitle: 'Природа', line1: 'Удостоверение', line2: 'хранителя природы', sub: 'За добрые дела, снимки и заботу о мире', ink: '#143a4d', brass: '#3e7f8c', accent: '#1b6b78', bg: '#f2fbff' },
 ];
 
 export const DIPLOMA_SEALS = [

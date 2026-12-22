@@ -29,7 +29,6 @@ const PATHS = {
   chevronRight: '<polyline points="9 18 15 12 9 6"/>',
   chevronLeft: '<polyline points="15 18 9 12 15 6"/>',
   close: '<line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>',
-  sticker: '<path d="M15.5 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10l6-6V5a2 2 0 0 0-2-2z"/><path d="M15 21v-4a2 2 0 0 1 2-2h4"/><circle cx="9.5" cy="10" r="1"/><circle cx="14.5" cy="10" r="1"/><path d="M9.5 14a3.5 3.5 0 0 0 5 0"/>',
   wand: '<path d="M15 4V2M15 16v-2M8 9h2M20 9h2M17.8 11.8 19 13M17.8 6.2 19 5M3 21l9-9M12.2 6.2 11 5"/>',
   hourglass: '<path d="M5 2h14M5 22h14"/><path d="M17 22v-4.2a2 2 0 0 0-.6-1.4L12 12l-4.4 4.4a2 2 0 0 0-.6 1.4V22"/><path d="M7 2v4.2a2 2 0 0 0 .6 1.4L12 12l4.4-4.4a2 2 0 0 0 .6-1.4V2"/>',
   fossil: '<circle cx="12" cy="12" r="8"/><path d="M12 12c0-2 1.5-3 3-3s3 1.5 3 3.5-2 4.5-5.5 4.5S6 14.5 6 11"/>',
@@ -92,9 +91,8 @@ export const LINK_ICONS = {
 
 export const CAMERA_MODE_ICON = {
   time_machine: 'hourglass',
+  portal: 'layers',
   fossil: 'fossil',
   biolum: 'jelly',
-  thermal: 'flame',
-  portal: 'layers',
   palette: 'palette',
 };

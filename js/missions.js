@@ -6,28 +6,13 @@ import { EXPERIMENTS, EXPERIMENT_CATEGORIES } from './data.js';
 import { speak, stopSpeaking, playSparkle, playShutter } from './sound.js';
 import { iconSvg, EXPERIMENT_ICONS } from './icons.js';
 
-function pickSupportedAudioMime() {
-  if (typeof MediaRecorder === 'undefined') return '';
-  for (const mime of ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm', 'audio/ogg']) {
-    if (MediaRecorder.isTypeSupported(mime)) return mime;
-  }
-  return '';
-}
-
 export function mountMissionsTab(container, app) {
   let category = 'all';
   let dailyIndex = new Date().getDate() % EXPERIMENTS.length;
 
   function openExperimentStory(exp) {
     let step = 0;
-    let recorder = null;
-    let recStream = null;
-    let recChunks = [];
-    let recording = false;
-    let recTimer = null;
-    let recError = '';
     const saved = app.state.completedExperiments[exp.id] || {};
-    let audioId = saved.audioId || null;
     let photoId = saved.photoId || null;
     const ico = EXPERIMENT_ICONS[exp.id] || { icon: 'flask', bg: '#E3F3EE', color: '#134E42' };
 
@@ -36,15 +21,12 @@ export function mountMissionsTab(container, app) {
 
     function close() {
       stopSpeaking();
-      if (recTimer) clearTimeout(recTimer);
-      if (recStream) recStream.getTracks().forEach((t) => t.stop());
       modal.remove();
       render();
     }
 
     function renderSheet() {
       const done = Boolean(app.state.completedExperiments[exp.id]);
-      const audioUrl = audioId ? app.state.audioNotes[audioId] : null;
       const photoObj = photoId ? app.state.photos.find((p) => p.id === photoId) : null;
 
       let contentHtml = '';
@@ -77,24 +59,17 @@ export function mountMissionsTab(container, app) {
         contentHtml = `
           <div class="story-badge">Шаг 4 из 4 · Твой отчёт</div>
           <div class="report-zone">
-            <label class="btn-soft wide file-label">
-              ${iconSvg('camera', { size: 18 })}
-              <span>${photoObj ? 'Переснять фото' : 'Сфотать результат'}</span>
-              <input type="file" accept="image/*" capture="environment" id="st-photo-in" />
-            </label>
-            ${photoObj ? `<img class="report-thumb" src="${photoObj.dataUrl}" alt="Фото опыта" />` : ''}
-
-            <button class="btn-rec wide ${recording ? 'recording' : ''}" type="button" id="st-rec-btn">
-              ${iconSvg(recording ? 'stop' : 'mic', { size: 18 })}
-              <span>${recording ? 'Стоп запись' : 'Записать голосовой рапорт'}</span>
-            </button>
-            ${recError ? `<p class="rec-hint">${recError}</p>` : ''}
-            ${audioUrl ? `<audio controls src="${audioUrl}" class="report-audio"></audio>` : ''}
-
             <button class="${done ? 'btn-main' : 'btn-gold'} wide" type="button" id="st-done-btn">
               ${iconSvg('check', { size: 18 })}
               <span>${done ? 'Опыт в копилке ✓' : 'Мы сделали опыт!'}</span>
             </button>
+
+            <label class="btn-soft wide file-label">
+              ${iconSvg('camera', { size: 18 })}
+              <span>${photoObj ? 'Переснять фото' : 'Добавить фото в альбом'}</span>
+              <input type="file" accept="image/*" capture="environment" id="st-photo-in" />
+            </label>
+            ${photoObj ? `<img class="report-thumb" src="${photoObj.dataUrl}" alt="Фото опыта" />` : ''}
           </div>
         `;
       }
@@ -134,60 +109,14 @@ export function mountMissionsTab(container, app) {
           const newId = 'exp_' + exp.id + '_' + Date.now();
           app.addPhoto({ id: newId, dataUrl: r.result, mode: 'experiment', title: exp.title, palette: [], aiNote: exp.secret, aiSource: 'local', createdAt: new Date().toISOString() });
           photoId = newId;
-          app.completeExperiment(exp.id, { photoId, audioId });
+          app.completeExperiment(exp.id, { photoId });
           playShutter();
           renderSheet();
         };
         r.readAsDataURL(file);
       });
-      modal.querySelector('#st-rec-btn')?.addEventListener('click', async () => {
-        if (recording && recorder) { recorder.stop(); return; }
-        recError = '';
-        if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-          recError = 'Запись голоса работает на телефоне по HTTPS.';
-          app.showToast('Недоступно', recError, 'mic');
-          renderSheet();
-          return;
-        }
-        try {
-          recStream = await navigator.mediaDevices.getUserMedia({ audio: true });
-          const mime = pickSupportedAudioMime();
-          recorder = mime ? new MediaRecorder(recStream, { mimeType: mime }) : new MediaRecorder(recStream);
-          recChunks = [];
-          recorder.ondataavailable = (ev) => { if (ev.data.size > 0) recChunks.push(ev.data); };
-          recorder.onstop = () => {
-            recording = false;
-            if (recTimer) clearTimeout(recTimer);
-            recStream.getTracks().forEach((t) => t.stop());
-            const totalSize = recChunks.reduce((sum, c) => sum + c.size, 0);
-            if (!recChunks.length || totalSize < 200) {
-              recError = 'Микрофон не записал звук — попробуй ещё раз.';
-              app.showToast('Пустая запись', recError, 'mic');
-              renderSheet();
-              return;
-            }
-            const reader = new FileReader();
-            reader.onload = () => {
-              audioId = 'aud_' + Date.now();
-              app.addAudioNote(audioId, reader.result);
-              app.completeExperiment(exp.id, { photoId, audioId });
-              playSparkle();
-              renderSheet();
-            };
-            reader.readAsDataURL(new Blob(recChunks, { type: mime || 'audio/mp4' }));
-          };
-          recorder.start();
-          recording = true;
-          recTimer = setTimeout(() => { if (recording && recorder) recorder.stop(); }, 20000);
-          renderSheet();
-        } catch {
-          recError = 'Нет доступа к микрофону. Разреши его в настройках браузера.';
-          app.showToast('Нет доступа', 'Разрешите микрофон в браузере.', 'mic');
-          renderSheet();
-        }
-      });
       modal.querySelector('#st-done-btn')?.addEventListener('click', () => {
-        app.completeExperiment(exp.id, { photoId, audioId });
+        app.completeExperiment(exp.id, { photoId });
         playSparkle();
         app.burstParticles(window.innerWidth / 2, window.innerHeight * 0.45, 28);
         app.showToast('Опыт выполнен!', `«${exp.title}» засчитан.`, 'check');

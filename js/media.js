@@ -74,7 +74,7 @@ export function mountMediaTab(container, app) {
 
   function render() {
     const listened = new Set(app.state.counters.storiesListened || []);
-    const allLinks = [...CURATED_LINKS, ...(app.state.customLinks || [])];
+    const allLinks = CURATED_LINKS;
 
     container.innerHTML = `
       <div>
@@ -123,9 +123,8 @@ export function mountMediaTab(container, app) {
       <div style="margin-top:6px;">
         <div class="section-label-row">
           <h2>Окно в мир</h2>
-          <button class="pill-btn" type="button" id="btn-add-link">${iconSvg('plus', { size: 14 })} Добавить</button>
         </div>
-        <p class="tool-sub" style="margin-bottom:10px;">Внешние сайты и веб-камеры защищены родительским замком.</p>
+        <p class="tool-sub" style="margin-bottom:10px;">Проверенные сайты и живые камеры — защищены родительским замком.</p>
 
         <div class="links-list">
           ${allLinks
@@ -171,27 +170,6 @@ export function mountMediaTab(container, app) {
       btn.addEventListener('click', () => {
         const url = btn.dataset.extUrl;
         app.withParentGate(() => window.open(url, '_blank', 'noopener,noreferrer'));
-      });
-    });
-
-    container.querySelector('#btn-add-link').addEventListener('click', () => {
-      app.withParentGate(() => {
-        const title = prompt('Название ссылки:');
-        if (!title) return;
-        const url = prompt('Адрес сайта (https://...):');
-        if (!url || !/^https?:\/\//i.test(url.trim())) {
-          app.showToast('Нужна ссылка', 'Адрес должен начинаться с https://', 'link');
-          return;
-        }
-        const desc = prompt('Короткое описание:') || 'Проверенная родителями ссылка.';
-        app.addCustomLink({
-          id: 'cust_' + Date.now(),
-          title: title.trim().slice(0, 60),
-          category: 'Семья',
-          url: url.trim(),
-          desc: desc.trim().slice(0, 120),
-        });
-        render();
       });
     });
   }
