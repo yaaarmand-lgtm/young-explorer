@@ -45,11 +45,11 @@ export function mountToolsTab(container, app) {
   function render() {
     cleanup();
     container.innerHTML = `
-      <div class="tool-tabs">
-        <button class="pill-btn ${activeTool === 'seismo' ? 'active' : ''}" type="button" data-tool="seismo">${iconSvg('activity', { size: 15 })} Дрожь</button>
-        <button class="pill-btn ${activeTool === 'ear' ? 'active' : ''}" type="button" data-tool="ear">${iconSvg('ear', { size: 15 })} Тишина</button>
-        <button class="pill-btn ${activeTool === 'compass' ? 'active' : ''}" type="button" data-tool="compass">${iconSvg('compass', { size: 15 })} Компас</button>
-        <button class="pill-btn ${activeTool === 'timer' ? 'active' : ''}" type="button" data-tool="timer">${iconSvg('hourglass', { size: 15 })} Часы</button>
+      <div class="tool-tabs cols-4">
+        <button class="pill-btn ${activeTool === 'seismo' ? 'active' : ''}" type="button" data-tool="seismo">${iconSvg('activity', { size: 14 })} Дрожь</button>
+        <button class="pill-btn ${activeTool === 'ear' ? 'active' : ''}" type="button" data-tool="ear">${iconSvg('ear', { size: 14 })} Тишина</button>
+        <button class="pill-btn ${activeTool === 'compass' ? 'active' : ''}" type="button" data-tool="compass">${iconSvg('compass', { size: 14 })} Компас</button>
+        <button class="pill-btn ${activeTool === 'timer' ? 'active' : ''}" type="button" data-tool="timer">${iconSvg('hourglass', { size: 14 })} Часы</button>
       </div>
       <div id="tool-body"></div>
     `;
@@ -313,14 +313,27 @@ export function mountToolsTab(container, app) {
     canvas.addEventListener('pointerup', () => { dragX = null; });
     body.querySelector('#t-say').addEventListener('click', () => speak(hint.textContent));
     body.querySelector('#comp-live').addEventListener('click', async () => {
-      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try { if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') return; } catch { return; }
+      if (typeof DeviceOrientationEvent === 'undefined') {
+        app.showToast('Без датчика', 'Крути стрелку компаса прямо пальцем!', 'compass');
+        return;
+      }
+      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') {
+            app.showToast('Нет доступа', 'Крути стрелку компаса прямо пальцем!', 'compass');
+            return;
+          }
+        } catch {
+          app.showToast('Нет доступа', 'Крути стрелку компаса прямо пальцем!', 'compass');
+          return;
+        }
       }
       orientHandler = (e) => {
         const heading = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.alpha != null ? 360 - e.alpha : null);
         if (heading !== null) { compass.heading = heading; draw(); app.recordTool('compassDone', 1); }
       };
       window.addEventListener('deviceorientation', orientHandler);
+      app.showToast('Компас включён', 'Поворачивай телефон или крути циферблат.', 'compass');
     });
   }
 

@@ -25,6 +25,7 @@ export function mountMissionsTab(container, app) {
     let recChunks = [];
     let recording = false;
     let recTimer = null;
+    let recError = '';
     const saved = app.state.completedExperiments[exp.id] || {};
     let audioId = saved.audioId || null;
     let photoId = saved.photoId || null;
@@ -87,11 +88,12 @@ export function mountMissionsTab(container, app) {
               ${iconSvg(recording ? 'stop' : 'mic', { size: 18 })}
               <span>${recording ? 'Стоп запись' : 'Записать голосовой рапорт'}</span>
             </button>
+            ${recError ? `<p class="rec-hint">${recError}</p>` : ''}
             ${audioUrl ? `<audio controls src="${audioUrl}" class="report-audio"></audio>` : ''}
 
-            <button class="btn-gold wide" type="button" id="st-done-btn">
+            <button class="${done ? 'btn-main' : 'btn-gold'} wide" type="button" id="st-done-btn">
               ${iconSvg('check', { size: 18 })}
-              <span>${done ? 'Опыт уже в копилке' : 'Мы сделали опыт!'}</span>
+              <span>${done ? 'Опыт в копилке ✓' : 'Мы сделали опыт!'}</span>
             </button>
           </div>
         `;
@@ -113,7 +115,7 @@ export function mountMissionsTab(container, app) {
           <div class="story-body">${contentHtml}</div>
           <div class="story-nav">
             <button class="btn-soft" type="button" id="st-prev" ${step === 0 ? 'disabled' : ''}>${iconSvg('chevronLeft', { size: 18 })} Назад</button>
-            <button class="btn-main" type="button" id="st-next">${step === 3 ? 'Закрыть' : `Дальше ${iconSvg('chevronRight', { size: 18 })}`}</button>
+            <button class="btn-main" type="button" id="st-next">${step === 3 ? (done ? 'Готово' : 'Закрыть') : `Дальше ${iconSvg('chevronRight', { size: 18 })}`}</button>
           </div>
         </div>
       `;
@@ -140,8 +142,11 @@ export function mountMissionsTab(container, app) {
       });
       modal.querySelector('#st-rec-btn')?.addEventListener('click', async () => {
         if (recording && recorder) { recorder.stop(); return; }
+        recError = '';
         if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') {
-          app.showToast('Недоступно', 'Запись голоса работает на iPhone по HTTPS.', 'mic');
+          recError = 'Запись голоса работает на телефоне по HTTPS.';
+          app.showToast('Недоступно', recError, 'mic');
+          renderSheet();
           return;
         }
         try {
@@ -154,6 +159,13 @@ export function mountMissionsTab(container, app) {
             recording = false;
             if (recTimer) clearTimeout(recTimer);
             recStream.getTracks().forEach((t) => t.stop());
+            const totalSize = recChunks.reduce((sum, c) => sum + c.size, 0);
+            if (!recChunks.length || totalSize < 200) {
+              recError = 'Микрофон не записал звук — попробуй ещё раз.';
+              app.showToast('Пустая запись', recError, 'mic');
+              renderSheet();
+              return;
+            }
             const reader = new FileReader();
             reader.onload = () => {
               audioId = 'aud_' + Date.now();
@@ -169,7 +181,9 @@ export function mountMissionsTab(container, app) {
           recTimer = setTimeout(() => { if (recording && recorder) recorder.stop(); }, 20000);
           renderSheet();
         } catch {
+          recError = 'Нет доступа к микрофону. Разреши его в настройках браузера.';
           app.showToast('Нет доступа', 'Разрешите микрофон в браузере.', 'mic');
+          renderSheet();
         }
       });
       modal.querySelector('#st-done-btn')?.addEventListener('click', () => {
@@ -209,7 +223,7 @@ export function mountMissionsTab(container, app) {
         </div>
       </div>
 
-      <div class="filter-row" style="overflow-x:auto;flex-wrap:nowrap;padding-bottom:2px;">
+      <div class="filter-row">
         ${EXPERIMENT_CATEGORIES.map(
           (c) => `<button class="pill-btn ${category === c.id ? 'active' : ''}" type="button" data-ecat="${c.id}">${c.label}</button>`
         ).join('')}

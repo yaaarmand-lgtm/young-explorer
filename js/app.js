@@ -6,7 +6,7 @@ import { evaluateBadges } from './logic.js';
 import { loadAppState, saveAppState, resetAppState } from './storage.js';
 import { setMuted, getMuted, playSparkle } from './sound.js';
 import { iconSvg } from './icons.js';
-import { mountCameraTab } from './camera.js';
+import { mountCameraTab, resetCameraState } from './camera.js';
 import { mountToolsTab } from './tools.js';
 import { mountMissionsTab } from './missions.js';
 import { mountMediaTab } from './media.js';
@@ -66,11 +66,12 @@ function tickFx() {
 
 function showToast(title, text, iconName = 'sparkles') {
   const host = document.getElementById('toast-host');
+  host.innerHTML = '';
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 22 })}</div><div><strong>${title}</strong><span>${text}</span></div>`;
+  el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 20 })}</div><div><strong>${title}</strong><span>${text}</span></div>`;
   host.appendChild(el);
-  setTimeout(() => el.remove(), 3400);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 3200);
 }
 
 const NAV_ITEMS = [
@@ -98,7 +99,12 @@ const app = {
   refreshHeader() {
     document.getElementById('hdr-name').textContent = this.state.profile.childName || 'Юный исследователь';
     document.getElementById('hdr-rank').textContent = `${this.evaluated.rank.title} · ${this.evaluated.stats.claimedCount}/${this.evaluated.stats.totalBadges}`;
-    document.getElementById('btn-mute').innerHTML = iconSvg(getMuted() ? 'volumeOff' : 'volumeOn', { size: 19 });
+    const muteBtn = document.getElementById('btn-mute');
+    const muted = getMuted();
+    muteBtn.innerHTML = iconSvg(muted ? 'volumeOff' : 'volumeOn', { size: 19 });
+    muteBtn.setAttribute('aria-label', muted ? 'Включить звук' : 'Выключить звук');
+    muteBtn.setAttribute('title', muted ? 'Включить звук' : 'Выключить звук');
+    muteBtn.setAttribute('aria-pressed', String(muted));
     document.getElementById('btn-parent').innerHTML = iconSvg('shield', { size: 19 });
     document.getElementById('btn-expand').innerHTML = iconSvg('expand', { size: 18 });
 
@@ -107,11 +113,13 @@ const app = {
   },
 
   notifyNewReady(prevReadyIds) {
-    for (const b of this.evaluated.badges) {
-      if (b.readyToClaim && !prevReadyIds.has(b.id)) {
-        showToast('Новая нашивка ждёт!', `Открой «Нашивки» и выдави «${b.title}»`, 'award');
-        playSparkle();
-      }
+    const newlyReady = this.evaluated.badges.filter((b) => b.readyToClaim && !prevReadyIds.has(b.id));
+    if (newlyReady.length === 1) {
+      showToast('Новая нашивка ждёт!', `Открой «Нашивки» и выдави «${newlyReady[0].title}»`, 'award');
+      playSparkle();
+    } else if (newlyReady.length > 1) {
+      showToast(`Новых нашивок: ${newlyReady.length}!`, 'Открой «Нашивки» и выдави печати', 'award');
+      playSparkle();
     }
   },
 
@@ -292,9 +300,11 @@ function openParentSettings() {
     if (!confirm('Точно очистить все фото, опыты и нашивки на этом устройстве?')) return;
     app.state = await resetAppState();
     app.evaluated = evaluateBadges(app.state);
+    resetCameraState();
     app.refreshHeader();
     modal.classList.add('hidden');
     switchTab('camera');
+    showToast('Готово', 'Все данные очищены.', 'refresh');
   };
 }
 

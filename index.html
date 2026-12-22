@@ -6,6 +6,7 @@
   <title>Юный исследователь</title>
   <meta name="description" content="Волшебная 3D-камера, карманные приборы, простые опыты, аудио-истории и нашивки для детей 6–7 лет." />
   <meta name="theme-color" content="#F7F5EF" />
+  <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
   <meta name="apple-mobile-web-app-title" content="Исследователь" />
@@ -67,26 +68,28 @@
       <h2 class="sheet-title">Настройки для родителей</h2>
       <p class="ps-note">Все данные, фото и голосовые рапорты хранятся <strong>только на этом устройстве</strong> (IndexedDB). Никаких аккаунтов и серверов нет.</p>
 
-      <div class="ps-group">
-        <label for="ps-name">Имя ребёнка (для диплома и удостоверения)</label>
-        <input id="ps-name" type="text" maxlength="40" placeholder="Оставьте пустым, чтобы подписать от руки" />
-      </div>
+      <form id="ps-form" novalidate onsubmit="return false;">
+        <div class="ps-group">
+          <label for="ps-name">Имя ребёнка (для диплома и удостоверения)</label>
+          <input id="ps-name" type="text" maxlength="40" placeholder="Оставьте пустым, чтобы подписать от руки" />
+        </div>
 
-      <div class="ps-group ps-ai-box">
-        <div class="ps-label">Бесплатный ИИ для фото (необязательно)</div>
-        <p class="ps-note" style="margin:2px 0 8px;">Без ключа всё работает 100% офлайн. При вводе бесплатного ключа <strong>Google AI Studio (Gemini 2.5 Flash)</strong> или <strong>OpenRouter (:free)</strong> кнопка «Узнать» в камере будет по-настоящему определять предметы и рассказывать историю вслух.</p>
-        <select id="ps-ai-provider">
-          <option value="gemini">Google AI Studio — gemini-2.5-flash (бесплатно)</option>
-          <option value="openrouter">OpenRouter — google/gemma-3-27b-it:free (бесплатно)</option>
-        </select>
-        <input id="ps-ai-key" type="password" placeholder="Вставьте бесплатный API-ключ" autocomplete="off" />
-        <input id="ps-ai-model" type="text" placeholder="Модель (необязательно)" />
-      </div>
+        <div class="ps-group ps-ai-box">
+          <div class="ps-label">Бесплатный ИИ для фото (необязательно)</div>
+          <p class="ps-note" style="margin:2px 0 8px;">Без ключа всё работает 100% офлайн. При вводе бесплатного ключа <strong>Google AI Studio (Gemini 2.5 Flash)</strong> или <strong>OpenRouter (:free)</strong> кнопка «Узнать» в камере будет по-настоящему определять предметы и рассказывать историю вслух.</p>
+          <select id="ps-ai-provider">
+            <option value="gemini">Google AI Studio — gemini-2.5-flash (бесплатно)</option>
+            <option value="openrouter">OpenRouter — google/gemma-3-27b-it:free (бесплатно)</option>
+          </select>
+          <input id="ps-ai-key" type="password" placeholder="Вставьте бесплатный API-ключ" autocomplete="off" />
+          <input id="ps-ai-model" type="text" placeholder="Модель (необязательно)" />
+        </div>
 
-      <div class="photo-actions-row" style="margin-top:16px;">
-        <button class="btn-soft" type="button" id="ps-reset">Сбросить всё</button>
-        <button class="btn-main" type="button" id="ps-save">Сохранить</button>
-      </div>
+        <div class="photo-actions-row" style="margin-top:16px;">
+          <button class="btn-soft" type="button" id="ps-reset">Сбросить всё</button>
+          <button class="btn-main" type="button" id="ps-save">Сохранить</button>
+        </div>
+      </form>
     </div>
   </div>
 

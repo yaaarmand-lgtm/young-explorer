@@ -1,6 +1,6 @@
-/* Service Worker для офлайн-работы PWA «Юный исследователь» (v3 — 3D-редизайн + UX) */
+/* Service Worker для офлайн-работы PWA «Юный исследователь» (v4 — фиксы QA и UX) */
 
-const CACHE_NAME = 'explorer-pwa-v3';
+const CACHE_NAME = 'explorer-pwa-v4';
 
 const PRECACHE_URLS = [
   './',

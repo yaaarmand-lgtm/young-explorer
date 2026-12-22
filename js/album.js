@@ -21,13 +21,13 @@ export function mountAlbumTab(container, app) {
       <div class="sheet-card stamp-sheet">
         <button class="sheet-close" type="button" id="bs-close" aria-label="Закрыть">${iconSvg('close', { size: 18 })}</button>
         <div class="stamp-status">${badge.claimed ? 'В коллекции' : badge.readyToClaim ? 'Готова · удержи палец' : `Прогресс: ${badge.progress} из ${badge.total}`}</div>
-        <div class="stamp-target ${badge.claimed ? 'done' : badge.readyToClaim ? 'ready' : 'locked'}" id="stamp-pad" role="button" tabindex="0">
+        <div class="stamp-target ${badge.claimed ? 'done' : badge.readyToClaim ? 'ready' : 'locked'}" id="stamp-pad" role="button" tabindex="0" aria-label="${badge.readyToClaim ? `Прижми и удержи печать 1 секунду: ${badge.title}` : badge.title}">
           ${renderBadgeSvg(badge.icon, badge.claimed || badge.readyToClaim ? badge.color : '#8D9693', badge.claimed || badge.readyToClaim ? badge.accent : '#E4E8E6')}
           <div class="stamp-ring"></div>
         </div>
         <h2 class="sheet-title">${badge.title}</h2>
         <p class="sheet-desc">${badge.hint}</p>
-        ${badge.readyToClaim ? '<p class="stamp-tip">Прижми и удержи палец 1 секунду…</p>' : ''}
+        ${badge.readyToClaim ? '<p class="stamp-tip">Прижми печать и удержи 1 секунду…</p>' : ''}
       </div>
     `;
     document.body.appendChild(modal);
@@ -36,19 +36,20 @@ export function mountAlbumTab(container, app) {
     modal.querySelector('#bs-close').addEventListener('click', close);
 
     if (badge.readyToClaim) {
+      const triggerClaim = () => {
+        pad.classList.remove('pressing');
+        playStamp();
+        const r = pad.getBoundingClientRect();
+        app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 42);
+        app.claimBadge(badge.id);
+        speak(`Ура! Ты получил нашивку ${badge.title}!`);
+        setTimeout(() => { close(); render(); }, 650);
+      };
       const startHold = () => {
         if (holding) return;
         holding = true;
         pad.classList.add('pressing');
-        holdTimer = setTimeout(() => {
-          pad.classList.remove('pressing');
-          playStamp();
-          const r = pad.getBoundingClientRect();
-          app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 42);
-          app.claimBadge(badge.id);
-          speak(`Ура! Ты получил нашивку ${badge.title}!`);
-          setTimeout(() => { close(); render(); }, 650);
-        }, 900);
+        holdTimer = setTimeout(triggerClaim, 900);
       };
       const endHold = () => {
         holding = false;
@@ -59,6 +60,12 @@ export function mountAlbumTab(container, app) {
       pad.addEventListener('pointerup', endHold);
       pad.addEventListener('pointerleave', endHold);
       pad.addEventListener('pointercancel', endHold);
+      pad.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          triggerClaim();
+        }
+      });
     } else if (badge.claimed) {
       pad.addEventListener('click', () => {
         playSparkle();
@@ -72,10 +79,10 @@ export function mountAlbumTab(container, app) {
   function render() {
     const evaluated = app.evaluated;
     container.innerHTML = `
-      <div class="tool-tabs">
-        <button class="pill-btn ${subTab === 'badges' ? 'active' : ''}" type="button" data-sub="badges">${iconSvg('award', { size: 15 })} Нашивки (${evaluated.stats.claimedCount})</button>
-        <button class="pill-btn ${subTab === 'photos' ? 'active' : ''}" type="button" data-sub="photos">${iconSvg('image', { size: 15 })} Альбом (${app.state.photos.length})</button>
-        <button class="pill-btn ${subTab === 'diploma' ? 'active' : ''}" type="button" data-sub="diploma">${iconSvg('bookmark', { size: 15 })} Диплом</button>
+      <div class="tool-tabs cols-3">
+        <button class="pill-btn ${subTab === 'badges' ? 'active' : ''}" type="button" data-sub="badges">${iconSvg('award', { size: 14 })} Нашивки (${evaluated.stats.claimedCount})</button>
+        <button class="pill-btn ${subTab === 'photos' ? 'active' : ''}" type="button" data-sub="photos">${iconSvg('image', { size: 14 })} Альбом (${app.state.photos.length})</button>
+        <button class="pill-btn ${subTab === 'diploma' ? 'active' : ''}" type="button" data-sub="diploma">${iconSvg('bookmark', { size: 14 })} Диплом</button>
       </div>
       <div id="album-body"></div>
     `;
@@ -98,10 +105,10 @@ export function mountAlbumTab(container, app) {
             .map(
               (b) => `
             <button class="badge-tile ${b.claimed ? 'claimed' : b.readyToClaim ? 'ready' : 'locked'}" type="button" data-badge="${b.id}">
-              ${b.readyToClaim ? '<span class="badge-pulse">ЖМИ</span>' : ''}
+              ${b.readyToClaim ? '<span class="badge-pulse">ГОТОВО</span>' : ''}
               <div class="badge-svg">${renderBadgeSvg(b.icon, b.claimed || b.readyToClaim ? b.color : '#8D9693', b.claimed || b.readyToClaim ? b.accent : '#E4E8E6')}</div>
               <strong>${b.title}</strong>
-              <small>${b.claimed ? 'Открыта' : b.readyToClaim ? 'Удержи' : `${b.progress}/${b.total}`}</small>
+              <small>${b.claimed ? 'Открыта' : b.readyToClaim ? 'Открыть' : `${b.progress}/${b.total}`}</small>
             </button>`
             )
             .join('')}
@@ -131,10 +138,10 @@ export function mountAlbumTab(container, app) {
                   ${p.aiNote ? `<p>${p.aiNote}</p>` : ''}
                   <div class="photo-card-actions">
                     <div style="display:flex;gap:6px;align-items:center;">
-                      ${p.aiNote ? `<button class="voice-fab" style="width:32px;height:32px;" type="button" data-say-p="${p.id}" title="Озвучить">${iconSvg('volumeOn', { size: 15 })}</button>` : ''}
-                      <button class="voice-fab" style="width:32px;height:32px;" type="button" data-share-p="${p.id}" title="Поделиться или скачать">${iconSvg('share', { size: 14 })}</button>
+                      ${p.aiNote ? `<button class="voice-fab" type="button" data-say-p="${p.id}" aria-label="Озвучить" title="Озвучить">${iconSvg('volumeOn', { size: 16 })}</button>` : ''}
+                      <button class="voice-fab" type="button" data-share-p="${p.id}" aria-label="Поделиться или скачать" title="Поделиться или скачать">${iconSvg('share', { size: 15 })}</button>
                     </div>
-                    <button class="pill-btn" type="button" data-del-p="${p.id}" title="Удалить">${iconSvg('trash', { size: 14 })}</button>
+                    <button class="pill-btn" type="button" data-del-p="${p.id}" aria-label="Удалить снимок" title="Удалить">${iconSvg('trash', { size: 15 })}</button>
                   </div>
                 </div>
               </article>`
@@ -177,7 +184,11 @@ export function mountAlbumTab(container, app) {
           });
         });
         body.querySelectorAll('[data-del-p]').forEach((b) => {
-          b.addEventListener('click', () => { app.deletePhoto(b.dataset.delP); render(); });
+          b.addEventListener('click', () => {
+            if (!confirm('Удалить этот снимок из альбома?')) return;
+            app.deletePhoto(b.dataset.delP);
+            render();
+          });
         });
       }
     } else {
@@ -194,7 +205,7 @@ export function mountAlbumTab(container, app) {
           <canvas id="club-dip-canvas" width="2970" height="2100"></canvas>
         </div>
         <div class="dip-form">
-          <input id="dip-name-in" type="text" maxlength="40" value="${app.state.profile.childName || ''}" placeholder="Имя (можно оставить пустым для подписи от руки)" />
+          <input id="dip-name-in" type="text" maxlength="40" value="${app.state.profile.childName || ''}" placeholder="Имя ребёнка (необязательно)" />
           <div class="filter-row">
             ${DIPLOMA_THEMES.map((t) => `<button class="pill-btn ${app.state.profile.diplomaTheme === t.id ? 'active' : ''}" type="button" data-dtheme="${t.id}">${t.title}</button>`).join('')}
           </div>

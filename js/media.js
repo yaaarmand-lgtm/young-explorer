@@ -18,13 +18,58 @@ const STORY_ART = {
 
 export function mountMediaTab(container, app) {
   let activeStory = null;
+  let isSpeaking = false;
+  let progressPct = 0;
+  let progressTimer = null;
+
+  function clearProgress() {
+    if (progressTimer) {
+      clearInterval(progressTimer);
+      progressTimer = null;
+    }
+  }
+
+  function startStoryAudio(story) {
+    stopSpeaking();
+    clearProgress();
+    isSpeaking = true;
+    progressPct = 0;
+    const estMs = Math.max(4000, Math.round((story.text.length / 13.5) * 1000));
+    const startedAt = Date.now();
+    render();
+
+    progressTimer = setInterval(() => {
+      progressPct = Math.min(100, ((Date.now() - startedAt) / estMs) * 100);
+      const bar = container.querySelector('#sp-progress-bar');
+      if (bar) bar.style.width = `${progressPct}%`;
+      if (progressPct >= 100) clearProgress();
+    }, 180);
+
+    speak(story.text, {
+      onEnd: () => {
+        clearProgress();
+        isSpeaking = false;
+        progressPct = 100;
+        const bar = container.querySelector('#sp-progress-bar');
+        const btn = container.querySelector('#sp-toggle');
+        if (bar) bar.style.width = '100%';
+        if (btn) btn.innerHTML = `${iconSvg('volumeOn', { size: 17 })} Слушать снова`;
+        playSparkle();
+      },
+    });
+  }
+
+  function stopStoryAudio() {
+    clearProgress();
+    stopSpeaking();
+    isSpeaking = false;
+    render();
+  }
 
   function openStoryPlayer(story) {
-    stopSpeaking();
     activeStory = story;
     app.recordStoryListened(story.id);
-    render();
-    speak(story.text, { onEnd: () => playSparkle() });
+    startStoryAudio(story);
   }
 
   function render() {
@@ -48,8 +93,11 @@ export function mountMediaTab(container, app) {
             <div class="story-player-body">
               <h3>${activeStory.title}</h3>
               <p>${activeStory.text}</p>
+              <div class="story-progress" aria-hidden="true">
+                <div class="story-progress-bar" id="sp-progress-bar" style="width:${progressPct}%;"></div>
+              </div>
               <div class="photo-actions-row">
-                <button class="btn-gold" type="button" id="sp-replay">${iconSvg('volumeOn', { size: 17 })} Слушать снова</button>
+                <button class="${isSpeaking ? 'btn-main' : 'btn-gold'}" type="button" id="sp-toggle">${iconSvg(isSpeaking ? 'stop' : 'volumeOn', { size: 17 })} ${isSpeaking ? 'Пауза / Стоп' : 'Слушать снова'}</button>
                 <button class="btn-soft" type="button" id="sp-close">Скрыть</button>
               </div>
             </div>
@@ -99,9 +147,14 @@ export function mountMediaTab(container, app) {
     `;
 
     if (activeStory) {
-      container.querySelector('#sp-replay').addEventListener('click', () => speak(activeStory.text));
+      container.querySelector('#sp-toggle').addEventListener('click', () => {
+        if (isSpeaking) stopStoryAudio();
+        else startStoryAudio(activeStory);
+      });
       container.querySelector('#sp-close').addEventListener('click', () => {
+        clearProgress();
         stopSpeaking();
+        isSpeaking = false;
         activeStory = null;
         render();
       });
@@ -144,5 +197,8 @@ export function mountMediaTab(container, app) {
   }
 
   render();
-  return () => stopSpeaking();
+  return () => {
+    clearProgress();
+    stopSpeaking();
+  };
 }

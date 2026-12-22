@@ -252,6 +252,31 @@ function drawStickers(ctx) {
   ctx.textBaseline = 'alphabetic';
 }
 
+export function resetCameraState() {
+  camState.mode = 'time_machine';
+  camState.epochId = 'dinosaurs';
+  camState.hasCustomPhoto = false;
+  camState.stickers = [];
+  camState.stickersOpen = false;
+  camState.palette = [];
+  camState.aiText = '';
+  camState.aiSource = 'local';
+  camState.portalX = CANVAS_W / 2;
+  camState.portalY = CANVAS_H / 2 + 12;
+  camState.brushPos = null;
+  camState.isDrawing = false;
+  camState.busyAi = false;
+  camState.hasScrubbed = false;
+  if (camState.maskCanvas) {
+    const mctx = camState.maskCanvas.getContext('2d');
+    mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+    mctx.fillStyle = '#fff';
+    mctx.beginPath();
+    mctx.arc(430, 260, 118, 0, Math.PI * 2);
+    mctx.fill();
+  }
+}
+
 export function mountCameraTab(container, app) {
   let alive = true;
 
@@ -378,18 +403,18 @@ export function mountCameraTab(container, app) {
           <div class="cam-corner-actions">
             ${
               camState.hasCustomPhoto
-                ? `<button class="cam-glass-btn" type="button" id="cam-restore-3d" title="Вернуть 3D-поляну">${iconSvg('layers', { size: 16 })}</button>`
+                ? `<button class="cam-glass-btn" type="button" id="cam-restore-3d" aria-label="Вернуть 3D-поляну" title="Вернуть 3D-поляну">${iconSvg('layers', { size: 16 })}</button>`
                 : ''
             }
             ${
               camState.mode === 'time_machine'
                 ? `
-              <button class="cam-glass-btn" type="button" id="cam-reveal-all" title="Открыть всё прошлое">${iconSvg('sparkles', { size: 16 })}</button>
-              <button class="cam-glass-btn" type="button" id="cam-reset-mask" title="Спрятать обратно">${iconSvg('refresh', { size: 16 })}</button>
+              <button class="cam-glass-btn" type="button" id="cam-reveal-all" aria-label="Открыть всё прошлое" title="Открыть всё прошлое">${iconSvg('sparkles', { size: 16 })}</button>
+              <button class="cam-glass-btn" type="button" id="cam-reset-mask" aria-label="Спрятать обратно" title="Спрятать обратно">${iconSvg('refresh', { size: 16 })}</button>
             `
                 : ''
             }
-            <button class="cam-glass-btn" type="button" id="cam-toggle-stickers" title="Наклейки">${iconSvg('sticker', { size: 16 })}</button>
+            <button class="cam-glass-btn" type="button" id="cam-toggle-stickers" aria-label="Наклейки" title="Наклейки">${iconSvg('sticker', { size: 16 })}</button>
           </div>
         </div>
 
@@ -461,9 +486,12 @@ export function mountCameraTab(container, app) {
           <input type="file" accept="image/*" capture="environment" id="cam-file-input" />
         </label>
 
-        <button class="shutter-btn" type="button" id="cam-save-btn" aria-label="Сохранить в альбом" title="Сохранить в альбом">
-          <div class="shutter-inner">${iconSvg('download', { size: 24, strokeWidth: 2.3 })}</div>
-        </button>
+        <div class="shutter-wrap">
+          <button class="shutter-btn" type="button" id="cam-save-btn" aria-label="Сохранить в альбом" title="Сохранить в альбом">
+            <div class="shutter-inner">${iconSvg('download', { size: 22, strokeWidth: 2.3 })}</div>
+          </button>
+          <span class="shutter-label">В альбом</span>
+        </div>
 
         <button class="dock-side-btn" type="button" id="cam-ai-btn" ${camState.busyAi ? 'disabled' : ''}>
           ${iconSvg('wand', { size: 22 })}

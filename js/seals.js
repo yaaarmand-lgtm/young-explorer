@@ -134,6 +134,87 @@ export function drawSealCanvas(ctx, icon, color, accent, cx, cy, radius, rotatio
     ctx.globalAlpha = 0.6;
     ctx.beginPath(); ctx.moveTo(0, 21); ctx.lineTo(6, 0); ctx.lineTo(0, 4); ctx.lineTo(-6, 0); ctx.closePath(); ctx.fill();
     ctx.globalAlpha = 1;
+  } else if (icon === 'dino') {
+    // След лапы динозавра: подушечка + 3 пальца
+    ctx.beginPath();
+    ctx.moveTo(-12, 14);
+    ctx.quadraticCurveTo(-8, 1, 0, 0);
+    ctx.quadraticCurveTo(10, -1, 14, 7);
+    ctx.quadraticCurveTo(15, 16, 4, 18);
+    ctx.lineTo(-10, 18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.lineWidth = 5.4;
+    ctx.beginPath(); ctx.moveTo(-14, -4); ctx.lineTo(-6, 3); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-3, -17); ctx.lineTo(0, -2); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(10, -15); ctx.lineTo(6, -1); ctx.stroke();
+  } else if (icon === 'hourglass') {
+    ctx.lineWidth = 3.8;
+    ctx.beginPath(); ctx.moveTo(-15, -20); ctx.lineTo(15, -20); ctx.moveTo(-15, 20); ctx.lineTo(15, 20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-12, -20); ctx.bezierCurveTo(-12, -7, 12, -4, 12, 20); ctx.moveTo(12, -20); ctx.bezierCurveTo(12, -7, -12, -4, -12, 20); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, 17); ctx.lineTo(9, 17); ctx.lineTo(0, 5); ctx.closePath(); ctx.fill();
+  } else if (icon === 'jelly') {
+    ctx.beginPath(); ctx.arc(0, -2, 18, Math.PI, 0, false); ctx.closePath(); ctx.fill();
+    ctx.lineWidth = 3.2;
+    [-11, -3.5, 3.5, 11].forEach((tx, idx) => {
+      ctx.beginPath();
+      ctx.moveTo(tx, 1);
+      ctx.quadraticCurveTo(tx + (idx % 2 === 0 ? -4 : 4), 11, tx, 21);
+      ctx.stroke();
+    });
+  } else if (icon === 'flame') {
+    ctx.beginPath();
+    ctx.moveTo(0, -22);
+    ctx.bezierCurveTo(6, -12, 16, -6, 15, 7);
+    ctx.bezierCurveTo(14, 16, 7, 21, 0, 21);
+    ctx.bezierCurveTo(-7, 21, -14, 16, -15, 7);
+    ctx.bezierCurveTo(-16, -1, -11, -7, -7, -11);
+    ctx.bezierCurveTo(-7, -6, -3, -4, -2, -5);
+    ctx.bezierCurveTo(-2, -12, -3, -17, 0, -22);
+    ctx.closePath();
+    ctx.fill();
+  } else if (icon === 'portal') {
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.arc(0, 0, 20, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([5, 4]);
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(0, 0, 12.5, 0, Math.PI * 2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(0, 0, 6, 0, Math.PI * 2); ctx.fill();
+  } else if (icon === 'palette') {
+    ctx.beginPath(); ctx.arc(0, 1, 19, Math.PI * 0.65, Math.PI * 2.15, false); ctx.quadraticCurveTo(12, 10, 4, 10); ctx.quadraticCurveTo(1, 14, 2, 18); ctx.quadraticCurveTo(-8, 22, -14, 15); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = color;
+    ctx.beginPath(); ctx.arc(-9, -4, 2.8, 0, Math.PI * 2); ctx.arc(-2, -10, 2.8, 0, Math.PI * 2); ctx.arc(8, -8, 2.8, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = accent;
+  } else if (icon === 'wave') {
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(-22, 0); ctx.lineTo(-13, 0); ctx.lineTo(-8, -14); ctx.lineTo(-2, 15); ctx.lineTo(4, -20); ctx.lineTo(10, 12); ctx.lineTo(15, -5); ctx.lineTo(22, 0);
+    ctx.stroke();
+  } else if (icon === 'ear') {
+    ctx.lineWidth = 3.8;
+    ctx.beginPath(); ctx.arc(2, -2, 13, Math.PI * 1.1, Math.PI * 2.08, false); ctx.quadraticCurveTo(15, 11, 6, 17); ctx.quadraticCurveTo(1, 22, -4, 16); ctx.stroke();
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(2, -1, 6.5, Math.PI * 1.05, Math.PI * 2.05, false); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-14, 1, 9, Math.PI * 0.72, Math.PI * 1.28, false); ctx.stroke();
+  } else if (icon === 'flask') {
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.moveTo(-6, -20); ctx.lineTo(6, -20); ctx.lineTo(6, -8); ctx.lineTo(19, 15); ctx.quadraticCurveTo(21, 20, 15, 20); ctx.lineTo(-15, 20); ctx.quadraticCurveTo(-21, 20, -19, 15); ctx.lineTo(-6, -8); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-12, 8); ctx.lineTo(12, 8); ctx.lineTo(17, 17); ctx.lineTo(-17, 17); ctx.closePath(); ctx.fill();
+  } else if (icon === 'mic') {
+    ctx.beginPath(); ctx.roundRect(-8, -21, 16, 25, 8); ctx.fill();
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.arc(0, -1, 14, 0, Math.PI, false); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, 13); ctx.lineTo(0, 21); ctx.moveTo(-9, 21); ctx.lineTo(9, 21); ctx.stroke();
+  } else if (icon === 'book') {
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.moveTo(-20, -14); ctx.quadraticCurveTo(-10, -18, 0, -12); ctx.quadraticCurveTo(10, -18, 20, -14); ctx.lineTo(20, 14); ctx.quadraticCurveTo(10, 10, 0, 16); ctx.quadraticCurveTo(-10, 10, -20, 14); ctx.closePath(); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 16); ctx.stroke();
+  } else if (icon === 'camera') {
+    ctx.lineWidth = 3.6;
+    ctx.beginPath(); ctx.roundRect(-20, -12, 40, 28, 6); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-9, -12); ctx.lineTo(-5, -18); ctx.lineTo(5, -18); ctx.lineTo(9, -12); ctx.stroke();
+    ctx.beginPath(); ctx.arc(0, 2, 7.5, 0, Math.PI * 2); ctx.fill();
   } else if (icon === 'leaf') {
     ctx.beginPath();
     ctx.moveTo(0, -20);
@@ -142,6 +223,11 @@ export function drawSealCanvas(ctx, icon, color, accent, cx, cy, radius, rotatio
     ctx.fill();
     ctx.strokeStyle = color; ctx.lineWidth = 2.2;
     ctx.beginPath(); ctx.moveTo(0, -12); ctx.lineTo(0, 18); ctx.stroke();
+  } else if (icon === 'crown') {
+    ctx.beginPath();
+    ctx.moveTo(-21, 13); ctx.lineTo(-17, -12); ctx.lineTo(-5, 0); ctx.lineTo(0, -18); ctx.lineTo(5, 0); ctx.lineTo(17, -12); ctx.lineTo(21, 13); ctx.closePath();
+    ctx.fill();
+    ctx.beginPath(); ctx.roundRect(-21, 15, 42, 5.5, 2.5); ctx.fill();
   } else {
     ctx.beginPath();
     for (let i = 0; i < 10; i++) {
