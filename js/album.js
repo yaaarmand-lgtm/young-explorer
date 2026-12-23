@@ -42,7 +42,7 @@ export function mountAlbumTab(container, app) {
         const r = pad.getBoundingClientRect();
         app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 42);
         app.claimBadge(badge.id);
-        speak(`Ура! Ты получил нашивку ${badge.title}!`);
+        speak(`Ура! Ты получил нашивку ${badge.title}!`, { clipId: `badge_${badge.id}` });
         setTimeout(() => { close(); render(); }, 650);
       };
       const startHold = () => {
@@ -71,9 +71,66 @@ export function mountAlbumTab(container, app) {
         playSparkle();
         const r = pad.getBoundingClientRect();
         app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 26);
-        speak(badge.title);
+        speak(badge.title, { clipId: `badge_${badge.id}` });
       });
     }
+  }
+
+  async function sharePhoto(p) {
+    if (!p?.dataUrl) return;
+    try {
+      const resp = await fetch(p.dataUrl);
+      const blob = await resp.blob();
+      const ext = blob.type.includes('png') ? 'png' : 'jpg';
+      const safeTitle = (p.title || 'Находка').replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Находка';
+      const fileName = `${safeTitle}.${ext}`;
+      if (navigator.canShare && typeof File !== 'undefined') {
+        const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' });
+        if (navigator.canShare({ files: [file] })) {
+          await navigator.share({ title: p.title, files: [file] });
+          return;
+        }
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = fileName;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      playSparkle();
+    } catch {
+      // пользователь отменил шаринг
+    }
+  }
+
+  function sayPhotoNote(p) {
+    if (!p?.aiNote) return;
+    const clipId = p.aiClipId || (p.aiSource === 'local' && p.mode ? (p.mode === 'time_machine' && p.epochId ? `obs_time_machine_${p.epochId}` : `obs_${p.mode}`) : null);
+    speak(p.aiNote, { clipId });
+  }
+
+  function openPhotoLightbox(p) {
+    const th = document.getElementById('toast-host');
+    if (th) th.innerHTML = '';
+    const modal = document.createElement('div');
+    modal.className = 'sheet-backdrop';
+    modal.innerHTML = `
+      <div class="sheet-card photo-lightbox">
+        <button class="sheet-close" type="button" id="lb-close" aria-label="Закрыть">${iconSvg('close', { size: 18 })}</button>
+        <img class="lightbox-img" src="${p.dataUrl}" alt="${p.title}" />
+        <h2 class="sheet-title">${p.title}</h2>
+        ${p.aiNote ? `<p class="sheet-desc">${p.aiNote}</p>` : ''}
+        <div class="photo-actions-row">
+          ${p.aiNote ? `<button class="btn-soft" type="button" id="lb-say">${iconSvg('volumeOn', { size: 17 })} Послушать</button>` : ''}
+          <button class="btn-main" type="button" id="lb-share">${iconSvg('share', { size: 17 })} Поделиться</button>
+        </div>
+      </div>
+    `;
+    document.body.appendChild(modal);
+    const close = () => modal.remove();
+    modal.querySelector('#lb-close').addEventListener('click', close);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    modal.querySelector('#lb-say')?.addEventListener('click', () => sayPhotoNote(p));
+    modal.querySelector('#lb-share').addEventListener('click', () => sharePhoto(p));
   }
 
   function render() {
@@ -132,7 +189,7 @@ export function mountAlbumTab(container, app) {
               .map(
                 (p) => `
               <article class="photo-card">
-                <img src="${p.dataUrl}" alt="${p.title}" />
+                <img src="${p.dataUrl}" alt="${p.title}" class="photo-card-img" data-view-p="${p.id}" role="button" tabindex="0" aria-label="Открыть фото: ${p.title}" />
                 <div class="photo-card-body">
                   <strong>${p.title}</strong>
                   ${p.aiNote ? `<p>${p.aiNote}</p>` : ''}
@@ -149,38 +206,22 @@ export function mountAlbumTab(container, app) {
               .join('')}
           </div>
         `;
+        body.querySelectorAll('[data-view-p]').forEach((img) => {
+          img.addEventListener('click', () => {
+            const p = app.state.photos.find((x) => x.id === img.dataset.viewP);
+            if (p) openPhotoLightbox(p);
+          });
+        });
         body.querySelectorAll('[data-say-p]').forEach((b) => {
           b.addEventListener('click', () => {
             const p = app.state.photos.find((x) => x.id === b.dataset.sayP);
-            if (p?.aiNote) speak(p.aiNote);
+            if (p) sayPhotoNote(p);
           });
         });
         body.querySelectorAll('[data-share-p]').forEach((b) => {
           b.addEventListener('click', async () => {
             const p = app.state.photos.find((x) => x.id === b.dataset.shareP);
-            if (!p?.dataUrl) return;
-            try {
-              const resp = await fetch(p.dataUrl);
-              const blob = await resp.blob();
-              const ext = blob.type.includes('png') ? 'png' : 'jpg';
-              const safeTitle = (p.title || 'Находка').replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Находка';
-              const fileName = `${safeTitle}.${ext}`;
-              if (navigator.canShare && typeof File !== 'undefined') {
-                const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' });
-                if (navigator.canShare({ files: [file] })) {
-                  await navigator.share({ title: p.title, files: [file] });
-                  return;
-                }
-              }
-              const url = URL.createObjectURL(blob);
-              const a = document.createElement('a');
-              a.href = url; a.download = fileName;
-              document.body.appendChild(a); a.click(); a.remove();
-              setTimeout(() => URL.revokeObjectURL(url), 4000);
-              playSparkle();
-            } catch {
-              // пользователь отменил шаринг
-            }
+            await sharePhoto(p);
           });
         });
         body.querySelectorAll('[data-del-p]').forEach((b) => {

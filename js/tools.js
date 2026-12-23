@@ -80,7 +80,7 @@ export function mountToolsTab(container, app) {
     const label = body.querySelector('#seismo-label');
 
     body.querySelector('#t-say').addEventListener('click', () =>
-      speak('Сейсмограф ловит дрожь земли! Положи телефон на стол, включи датчик и осторожно топни.')
+      speak('Сейсмограф ловит дрожь земли! Положи телефон на стол, включи датчик и осторожно топни.', { clipId: 'tool_seismo' })
     );
     body.querySelector('#seismo-stomp').addEventListener('click', () => {
       const p = 0.58 + Math.random() * 0.4;
@@ -212,7 +212,11 @@ export function mountToolsTab(container, app) {
       app.recordTool('compassDone', 1);
     });
     canvas.addEventListener('pointerup', () => { dragX = null; });
-    body.querySelector('#t-say').addEventListener('click', () => speak(hint.textContent));
+    body.querySelector('#t-say').addEventListener('click', () => {
+      const h = ((compass.heading % 360) + 360) % 360;
+      const clipId = (h < 45 || h >= 315) ? 'tool_compass_n' : h < 135 ? 'tool_compass_e' : h < 225 ? 'tool_compass_s' : 'tool_compass_w';
+      speak(hint.textContent, { clipId });
+    });
     body.querySelector('#comp-live').addEventListener('click', async () => {
       if (typeof DeviceOrientationEvent === 'undefined') {
         app.showToast('Без датчика', 'Крути стрелку компаса прямо пальцем!', 'compass');
@@ -323,7 +327,7 @@ export function mountToolsTab(container, app) {
     }
     updateUi();
 
-    body.querySelector('#t-say').addEventListener('click', () => speak('Выбери время и нажми старт.'));
+    body.querySelector('#t-say').addEventListener('click', () => speak('Выбери время и нажми старт.', { clipId: 'tool_timer_help' }));
     body.querySelectorAll('[data-sec]').forEach((b) => {
       b.addEventListener('click', () => {
         hourglass.running = false;
@@ -347,7 +351,7 @@ export function mountToolsTab(container, app) {
             hourglass.left = 0; hourglass.running = false;
             clearInterval(timerInterval);
             playBell();
-            speak('Время вышло! Проверь свой опыт!');
+            speak('Время вышло! Проверь свой опыт!', { clipId: 'tool_timer_done' });
           }
           updateUi();
         }, 1000);

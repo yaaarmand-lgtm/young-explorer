@@ -1,6 +1,6 @@
-/* Service Worker для офлайн-работы PWA «Юный исследователь» (v5 — чистый продукт без лишнего) */
+/* Service Worker для офлайн-работы PWA «Юный исследователь» (v6 — живая русская MP3-озвучка) */
 
-const CACHE_NAME = 'explorer-pwa-v5';
+const CACHE_NAME = 'explorer-pwa-v6';
 
 const PRECACHE_URLS = [
   './',
@@ -33,6 +33,24 @@ const PRECACHE_URLS = [
   './js/diploma.js',
   './js/album.js',
   './js/app.js',
+  './audio/epoch_ice_age.mp3',
+  './audio/epoch_dinosaurs.mp3',
+  './audio/epoch_volcanoes.mp3',
+  './audio/epoch_ancient_ocean.mp3',
+  './audio/hint_time_machine.mp3',
+  './audio/hint_portal.mp3',
+  './audio/hint_fossil.mp3',
+  './audio/hint_biolum.mp3',
+  './audio/hint_palette.mp3',
+  './audio/tool_seismo.mp3',
+  './audio/tool_timer_done.mp3',
+  './audio/exp_done_1.mp3',
+  './audio/mascot_1.mp3',
+  './audio/mascot_2.mp3',
+  './audio/mascot_3.mp3',
+  './audio/mascot_4.mp3',
+  './audio/mascot_5.mp3',
+  './audio/mascot_6.mp3',
 ];
 
 self.addEventListener('install', (event) => {
@@ -58,6 +76,9 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const req = event.request;
   if (req.method !== 'GET') return;
+
+  // Критично для iOS Safari <audio>: Range-запросы отдаём напрямую (206 Partial Content)
+  if (req.headers.has('range')) return;
 
   const url = new URL(req.url);
   // Внешние API (включая бесплатные ИИ-модели Gemini / OpenRouter) — всегда напрямую в сеть

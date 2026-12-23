@@ -1,10 +1,10 @@
 /**
- * Вкладка 4: «Кино и Мир» — 3D-обложки аудио-историй с анимацией Ken Burns
- * и безопасные ссылки за Parent Gate.
+ * Вкладка 4: «Кино и Мир» — 3D-обложки аудио-историй с живой MP3-озвучкой,
+ * настоящей паузой и прогресс-баром, а также 4 проверенные ссылки за Parent Gate.
  */
 
 import { STORIES, CURATED_LINKS } from './data.js';
-import { speak, stopSpeaking, playSparkle } from './sound.js';
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, playSparkle } from './sound.js';
 import { iconSvg, LINK_ICONS } from './icons.js';
 
 const STORY_ART = {
@@ -18,52 +18,48 @@ const STORY_ART = {
 
 export function mountMediaTab(container, app) {
   let activeStory = null;
-  let isSpeaking = false;
+  let playState = 'idle'; // 'idle' | 'playing' | 'paused' | 'ended'
   let progressPct = 0;
-  let progressTimer = null;
 
-  function clearProgress() {
-    if (progressTimer) {
-      clearInterval(progressTimer);
-      progressTimer = null;
+  function syncPlayerUi() {
+    const bar = container.querySelector('#sp-progress-bar');
+    const btn = container.querySelector('#sp-toggle');
+    if (bar) bar.style.width = `${progressPct}%`;
+    if (!btn) return;
+    if (playState === 'playing') {
+      btn.className = 'btn-main';
+      btn.innerHTML = `${iconSvg('pause', { size: 17 })} Пауза`;
+    } else if (playState === 'paused') {
+      btn.className = 'btn-gold';
+      btn.innerHTML = `${iconSvg('play', { size: 17 })} Продолжить`;
+    } else {
+      btn.className = 'btn-gold';
+      btn.innerHTML = `${iconSvg('volumeOn', { size: 17 })} Слушать снова`;
     }
   }
 
   function startStoryAudio(story) {
-    stopSpeaking();
-    clearProgress();
-    isSpeaking = true;
+    playState = 'playing';
     progressPct = 0;
-    const estMs = Math.max(4000, Math.round((story.text.length / 13.5) * 1000));
-    const startedAt = Date.now();
     render();
-
-    progressTimer = setInterval(() => {
-      progressPct = Math.min(100, ((Date.now() - startedAt) / estMs) * 100);
-      const bar = container.querySelector('#sp-progress-bar');
-      if (bar) bar.style.width = `${progressPct}%`;
-      if (progressPct >= 100) clearProgress();
-    }, 180);
-
     speak(story.text, {
-      onEnd: () => {
-        clearProgress();
-        isSpeaking = false;
-        progressPct = 100;
+      clipId: story.id,
+      onProgress: (pct) => {
+        progressPct = pct;
         const bar = container.querySelector('#sp-progress-bar');
-        const btn = container.querySelector('#sp-toggle');
-        if (bar) bar.style.width = '100%';
-        if (btn) btn.innerHTML = `${iconSvg('volumeOn', { size: 17 })} Слушать снова`;
+        if (bar) bar.style.width = `${pct}%`;
+      },
+      onPlayState: (st) => {
+        playState = st;
+        syncPlayerUi();
+      },
+      onEnd: () => {
+        playState = 'ended';
+        progressPct = 100;
+        syncPlayerUi();
         playSparkle();
       },
     });
-  }
-
-  function stopStoryAudio() {
-    clearProgress();
-    stopSpeaking();
-    isSpeaking = false;
-    render();
   }
 
   function openStoryPlayer(story) {
@@ -97,7 +93,13 @@ export function mountMediaTab(container, app) {
                 <div class="story-progress-bar" id="sp-progress-bar" style="width:${progressPct}%;"></div>
               </div>
               <div class="photo-actions-row">
-                <button class="${isSpeaking ? 'btn-main' : 'btn-gold'}" type="button" id="sp-toggle">${iconSvg(isSpeaking ? 'stop' : 'volumeOn', { size: 17 })} ${isSpeaking ? 'Пауза / Стоп' : 'Слушать снова'}</button>
+                <button class="${playState === 'playing' ? 'btn-main' : 'btn-gold'}" type="button" id="sp-toggle">${
+                  playState === 'playing'
+                    ? `${iconSvg('pause', { size: 17 })} Пауза`
+                    : playState === 'paused'
+                      ? `${iconSvg('play', { size: 17 })} Продолжить`
+                      : `${iconSvg('volumeOn', { size: 17 })} Слушать снова`
+                }</button>
                 <button class="btn-soft" type="button" id="sp-close">Скрыть</button>
               </div>
             </div>
@@ -147,13 +149,18 @@ export function mountMediaTab(container, app) {
 
     if (activeStory) {
       container.querySelector('#sp-toggle').addEventListener('click', () => {
-        if (isSpeaking) stopStoryAudio();
-        else startStoryAudio(activeStory);
+        if (playState === 'playing') {
+          pauseSpeaking();
+        } else if (playState === 'paused') {
+          resumeSpeaking();
+        } else {
+          startStoryAudio(activeStory);
+        }
       });
       container.querySelector('#sp-close').addEventListener('click', () => {
-        clearProgress();
         stopSpeaking();
-        isSpeaking = false;
+        playState = 'idle';
+        progressPct = 0;
         activeStory = null;
         render();
       });
@@ -175,8 +182,5 @@ export function mountMediaTab(container, app) {
   }
 
   render();
-  return () => {
-    clearProgress();
-    stopSpeaking();
-  };
+  return () => stopSpeaking();
 }

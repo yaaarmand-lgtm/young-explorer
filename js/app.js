@@ -4,7 +4,7 @@
 
 import { evaluateBadges } from './logic.js';
 import { loadAppState, saveAppState, resetAppState } from './storage.js';
-import { setMuted, getMuted, playSparkle } from './sound.js';
+import { setMuted, getMuted, playSparkle, speak } from './sound.js';
 import { iconSvg } from './icons.js';
 import { mountCameraTab, resetCameraState } from './camera.js';
 import { mountToolsTab } from './tools.js';
@@ -70,9 +70,20 @@ function showToast(title, text, iconName = 'sparkles') {
   const el = document.createElement('div');
   el.className = 'toast';
   el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 20 })}</div><div><strong>${title}</strong><span>${text}</span></div>`;
+  el.addEventListener('click', () => el.remove());
   host.appendChild(el);
-  setTimeout(() => { if (el.parentNode) el.remove(); }, 3200);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
 }
+
+const MASCOT_LINES = [
+  { id: 'mascot_1', text: 'Привет, исследователь! Потри экран камеры пальцем — за поляной прячется прошлое Земли!' },
+  { id: 'mascot_2', text: 'Секрет океана: у осьминога целых три сердца и голубая кровь!' },
+  { id: 'mascot_3', text: 'А ты знал? Миллионы лет назад в снежной Антарктиде росли зелёные леса!' },
+  { id: 'mascot_4', text: 'Загляни в приборы и топни рядом с сейсмографом — кто громче: мышка или мамонт?' },
+  { id: 'mascot_5', text: 'Отличная работа! Загляни в опыты — там тебя ждёт новая миссия дня!' },
+  { id: 'mascot_6', text: 'Круто! Собирай нашивки, и скоро у тебя появится настоящий диплом исследователя!' },
+];
+let mascotIdx = 0;
 
 const NAV_ITEMS = [
   { id: 'camera', label: 'Камера', icon: 'camera' },
@@ -325,6 +336,20 @@ async function init() {
 
   document.getElementById('btn-expand')?.addEventListener('click', () => {
     document.getElementById('device-frame').classList.toggle('expanded');
+  });
+
+  const avatarBtn = document.getElementById('hdr-avatar');
+  avatarBtn?.addEventListener('click', () => {
+    const line = MASCOT_LINES[mascotIdx % MASCOT_LINES.length];
+    mascotIdx++;
+    avatarBtn.classList.remove('bounce');
+    void avatarBtn.offsetWidth;
+    avatarBtn.classList.add('bounce');
+    const r = avatarBtn.getBoundingClientRect();
+    burstParticles(r.left + r.width / 2, r.top + r.height / 2, 14);
+    try { navigator.vibrate?.(15); } catch {}
+    showToast('Совет исследователя', line.text, 'sparkles');
+    speak(line.text, { clipId: line.id });
   });
 
   if ('serviceWorker' in navigator) {

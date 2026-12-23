@@ -3,7 +3,7 @@
  */
 
 import { EXPERIMENTS, EXPERIMENT_CATEGORIES } from './data.js';
-import { speak, stopSpeaking, playSparkle, playShutter } from './sound.js';
+import { speak, stopSpeaking, playSparkle, playShutter, playTick } from './sound.js';
 import { iconSvg, EXPERIMENT_ICONS } from './icons.js';
 
 export function mountMissionsTab(container, app) {
@@ -11,7 +11,12 @@ export function mountMissionsTab(container, app) {
   let dailyIndex = new Date().getDate() % EXPERIMENTS.length;
 
   function openExperimentStory(exp) {
+    const th = document.getElementById('toast-host');
+    if (th) th.innerHTML = '';
     let step = 0;
+    const checkedItems = new Set();
+    let touchStartX = null;
+    let touchStartY = null;
     const saved = app.state.completedExperiments[exp.id] || {};
     let photoId = saved.photoId || null;
     const ico = EXPERIMENT_ICONS[exp.id] || { icon: 'flask', bg: '#E3F3EE', color: '#134E42' };
@@ -32,9 +37,15 @@ export function mountMissionsTab(container, app) {
       let contentHtml = '';
       if (step === 0) {
         contentHtml = `
-          <div class="story-badge">Шаг 1 из 4 · Что понадобится</div>
+          <div class="story-badge">Шаг 1 из 4 · Собери предметы (${checkedItems.size}/${exp.items.length})</div>
           <div class="items-checklist">
-            ${exp.items.map((it) => `<div class="item-pill">${iconSvg('check', { size: 17 })}<strong>${it.name}</strong></div>`).join('')}
+            ${exp.items.map((it, idx) => {
+              const checked = checkedItems.has(idx);
+              return `<button class="item-pill ${checked ? 'checked' : ''}" type="button" data-toggle-item="${idx}" aria-pressed="${checked}">
+                <span class="item-check">${iconSvg('check', { size: 15 })}</span>
+                <strong>${it.name}</strong>
+              </button>`;
+            }).join('')}
           </div>
           <button class="btn-soft wide" type="button" id="st-voice">${iconSvg('volumeOn', { size: 18 })} Послушать задание</button>
         `;
@@ -96,10 +107,44 @@ export function mountMissionsTab(container, app) {
       `;
 
       modal.querySelector('#st-close').addEventListener('click', close);
+      modal.querySelectorAll('[data-toggle-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const idx = Number(btn.dataset.toggleItem);
+          if (checkedItems.has(idx)) {
+            checkedItems.delete(idx);
+            playTick();
+          } else {
+            checkedItems.add(idx);
+            if (checkedItems.size === exp.items.length) playSparkle();
+            else playTick();
+          }
+          renderSheet();
+        });
+      });
+      const card = modal.querySelector('.sheet-card');
+      card.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      card.addEventListener('touchend', (e) => {
+        if (touchStartX === null || !e.changedTouches.length) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        touchStartX = null;
+        touchStartY = null;
+        if (Math.abs(dx) > 55 && Math.abs(dx) > Math.abs(dy) * 1.4) {
+          if (dx < 0 && step < 3) { step++; playTick(); renderSheet(); }
+          else if (dx > 0 && step > 0) { step--; playTick(); renderSheet(); }
+        }
+      }, { passive: true });
       modal.querySelector('#st-prev')?.addEventListener('click', () => { if (step > 0) { step--; renderSheet(); } });
       modal.querySelector('#st-next').addEventListener('click', () => { if (step < 3) { step++; renderSheet(); } else close(); });
       modal.querySelector('#st-voice')?.addEventListener('click', () => {
-        speak(step === 0 ? exp.voicePrompt : step === 1 ? exp.steps.join(' ') : exp.secret);
+        const suffix = step === 0 ? 'prompt' : step === 1 ? 'steps' : 'secret';
+        speak(step === 0 ? exp.voicePrompt : step === 1 ? exp.steps.join(' ') : exp.secret, {
+          clipId: `exp_${exp.id}_${suffix}`,
+        });
       });
       modal.querySelector('#st-photo-in')?.addEventListener('change', (e) => {
         const file = e.target.files?.[0];
@@ -120,7 +165,8 @@ export function mountMissionsTab(container, app) {
         playSparkle();
         app.burstParticles(window.innerWidth / 2, window.innerHeight * 0.45, 28);
         app.showToast('Опыт выполнен!', `«${exp.title}» засчитан.`, 'check');
-        speak(`Молодец! Опыт ${exp.title} выполнен!`);
+        const doneClip = `exp_done_${(Object.keys(app.state.completedExperiments || {}).length % 3) + 1}`;
+        speak(`Молодец! Опыт ${exp.title} выполнен!`, { clipId: doneClip });
         renderSheet();
       });
     }
@@ -177,12 +223,33 @@ export function mountMissionsTab(container, app) {
       </div>
     `;
 
-    container.querySelector('#daily-next').addEventListener('click', () => {
-      dailyIndex = (dailyIndex + 1) % EXPERIMENTS.length;
-      render();
+    container.querySelector('#daily-next').addEventListener('click', (e) => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      let ticks = 0;
+      const spin = () => {
+        dailyIndex = (dailyIndex + 1 + Math.floor(Math.random() * 2)) % EXPERIMENTS.length;
+        ticks++;
+        playTick();
+        if (ticks < 3) {
+          render();
+          setTimeout(spin, 90);
+        } else {
+          render();
+          const finalDaily = EXPERIMENTS[dailyIndex];
+          playSparkle();
+          const hero = container.querySelector('#daily-next');
+          if (hero) {
+            const r = hero.getBoundingClientRect();
+            app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 16);
+          }
+          speak(finalDaily.voicePrompt, { clipId: `exp_${finalDaily.id}_prompt` });
+        }
+      };
+      spin();
     });
     container.querySelector('#daily-open').addEventListener('click', () => openExperimentStory(daily));
-    container.querySelector('#daily-say').addEventListener('click', () => speak(daily.voicePrompt));
+    container.querySelector('#daily-say').addEventListener('click', () => speak(daily.voicePrompt, { clipId: `exp_${daily.id}_prompt` }));
 
     container.querySelectorAll('[data-ecat]').forEach((btn) => {
       btn.addEventListener('click', () => { category = btn.dataset.ecat; render(); });

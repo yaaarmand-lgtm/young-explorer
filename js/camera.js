@@ -6,7 +6,7 @@
 
 import { CAMERA_MODES, EPOCHS } from './data.js';
 import { extractPaletteFromPixels, buildLocalPhotoAnalysis, askFreeVisionAi } from './logic.js';
-import { playShutter, playModeFx, speak, playSparkle } from './sound.js';
+import { playShutter, playModeFx, speak, playSparkle, playBrushSparkle, playTick } from './sound.js';
 import { iconSvg, CAMERA_MODE_ICON } from './icons.js';
 
 const CANVAS_W = 640;
@@ -56,6 +56,10 @@ function createOffscreen(w = CANVAS_W, h = CANVAS_H) {
   return c;
 }
 
+function localClipId(mode, epochId) {
+  return mode === 'time_machine' ? `obs_time_machine_${epochId}` : `obs_${mode}`;
+}
+
 const camState = {
   mode: 'time_machine',
   epochId: 'dinosaurs',
@@ -74,7 +78,20 @@ const camState = {
   portalImg: null,
   presentImg: null,
   hasScrubbed: false,
+  revealedEpochs: new Set(),
+  lastSparkleAt: 0,
+  lastPortalTier: -1,
 };
+
+function getPortalDepthInfo(px, py) {
+  const maxDist = Math.hypot(CANVAS_W * 0.45, CANVAS_H * 0.42);
+  const dist = Math.hypot(px - CANVAS_W / 2, py - CANVAS_H / 2);
+  const depth = Math.max(0, Math.min(1, 1 - dist / maxDist));
+  if (depth < 0.28) return { tier: 0, label: '35 км · Земная кора' };
+  if (depth < 0.58) return { tier: 1, label: '2 900 км · Горячая мантия' };
+  if (depth < 0.82) return { tier: 2, label: '5 100 км · Жидкое ядро' };
+  return { tier: 3, label: '6 371 км · Центр Земли!' };
+}
 
 function applyColorGradeForEpoch(ctx, srcCanvas, epochId, overlayImg) {
   ctx.drawImage(srcCanvas, 0, 0);
@@ -229,6 +246,8 @@ export function resetCameraState() {
   camState.isDrawing = false;
   camState.busyAi = false;
   camState.hasScrubbed = false;
+  camState.revealedEpochs.clear();
+  camState.lastPortalTier = -1;
   if (camState.maskCanvas) {
     const mctx = camState.maskCanvas.getContext('2d');
     mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -356,7 +375,11 @@ export function mountCameraTab(container, app) {
         <div class="cam-top-overlay">
           <div class="cam-chip-pill">
             ${iconSvg(CAMERA_MODE_ICON[camState.mode], { size: 14 })}
-            <span>${modeInfo.fullTitle}</span>
+            <span id="cam-mode-pill-text">${
+              camState.mode === 'portal'
+                ? getPortalDepthInfo(camState.portalX, camState.portalY).label
+                : modeInfo.fullTitle
+            }</span>
           </div>
           <div class="cam-corner-actions">
             ${
@@ -483,6 +506,20 @@ export function mountCameraTab(container, app) {
       };
     };
 
+    function measureMaskCoverage() {
+      const mctx = camState.maskCanvas.getContext('2d');
+      const data = mctx.getImageData(0, 0, CANVAS_W, CANVAS_H).data;
+      let hit = 0;
+      let total = 0;
+      for (let y = 24; y < CANVAS_H - 24; y += 28) {
+        for (let x = 24; x < CANVAS_W - 24; x += 28) {
+          total++;
+          if (data[(y * CANVAS_W + x) * 4 + 3] > 128) hit++;
+        }
+      }
+      return total ? hit / total : 0;
+    }
+
     const handlePointer = (e) => {
       const p = getPos(e);
       camState.brushPos = p;
@@ -492,9 +529,35 @@ export function mountCameraTab(container, app) {
         mctx.beginPath(); mctx.arc(p.x, p.y, 48, 0, Math.PI * 2); mctx.fill();
         paintMain();
         app.recordModeUsed('time_machine');
+        playBrushSparkle();
+        const now = Date.now();
+        if (now - camState.lastSparkleAt > 120) {
+          camState.lastSparkleAt = now;
+          app.burstParticles(e.clientX, e.clientY, 3);
+        }
+        if (!camState.revealedEpochs.has(camState.epochId) && measureMaskCoverage() >= 0.58) {
+          camState.revealedEpochs.add(camState.epochId);
+          mctx.fillStyle = '#fff';
+          mctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+          paintMain();
+          const ep = EPOCHS.find((x) => x.id === camState.epochId);
+          playSparkle();
+          app.burstParticles(window.innerWidth * 0.5, window.innerHeight * 0.34, 34);
+          if (ep) {
+            app.showToast('Эпоха открыта!', ep.title, 'sparkles');
+            speak(ep.voice, { clipId: `epoch_${ep.id}` });
+          }
+        }
       } else if (camState.mode === 'portal') {
         camState.portalX = Math.max(96, Math.min(CANVAS_W - 96, p.x));
         camState.portalY = Math.max(96, Math.min(CANVAS_H - 96, p.y));
+        const info = getPortalDepthInfo(camState.portalX, camState.portalY);
+        const pillText = container.querySelector('#cam-mode-pill-text');
+        if (pillText) pillText.textContent = info.label;
+        if (info.tier !== camState.lastPortalTier) {
+          camState.lastPortalTier = info.tier;
+          playTick();
+        }
         paintMain();
         app.recordModeUsed('portal');
       }
@@ -536,7 +599,7 @@ export function mountCameraTab(container, app) {
       btn.addEventListener('click', async () => {
         camState.epochId = btn.dataset.epoch;
         const ep = EPOCHS.find((e) => e.id === camState.epochId);
-        if (ep) speak(ep.voice);
+        if (ep) speak(ep.voice, { clipId: `epoch_${ep.id}` });
         app.recordModeUsed('time_machine');
         render();
       });
@@ -566,6 +629,7 @@ export function mountCameraTab(container, app) {
     });
 
     container.querySelector('#cam-reset-mask')?.addEventListener('click', () => {
+      camState.revealedEpochs.delete(camState.epochId);
       camState.maskCanvas.getContext('2d').clearRect(0, 0, CANVAS_W, CANVAS_H);
       paintMain();
     });
@@ -574,9 +638,12 @@ export function mountCameraTab(container, app) {
       loadImageFile(e.target.files?.[0]);
     });
 
-    container.querySelector('#cam-say-hint')?.addEventListener('click', () => speak(modeInfo.hint));
-    container.querySelector('#cam-say-fact')?.addEventListener('click', () => speak(modeInfo.fact));
-    container.querySelector('#cam-say-ai')?.addEventListener('click', () => speak(camState.aiText));
+    container.querySelector('#cam-say-hint')?.addEventListener('click', () => speak(modeInfo.hint, { clipId: `hint_${camState.mode}` }));
+    container.querySelector('#cam-say-fact')?.addEventListener('click', () => speak(modeInfo.fact, { clipId: `fact_${camState.mode}` }));
+    container.querySelector('#cam-say-ai')?.addEventListener('click', () => {
+      const clipId = camState.aiSource === 'local' ? localClipId(camState.mode, camState.epochId) : null;
+      speak(camState.aiText, { clipId });
+    });
 
     container.querySelector('#cam-ai-btn')?.addEventListener('click', async () => {
       camState.busyAi = true;
@@ -598,7 +665,8 @@ export function mountCameraTab(container, app) {
       camState.aiText = res.text || buildLocalPhotoAnalysis(camState.palette, camState.mode, camState.epochId);
       camState.aiSource = res.source || 'local';
       playSparkle();
-      speak(camState.aiText);
+      const clipId = camState.aiSource === 'local' ? localClipId(camState.mode, camState.epochId) : null;
+      speak(camState.aiText, { clipId });
       if (!res.ok && res.error) app.showToast('Офлайн-подсказка', res.error, 'sparkles');
       render();
     });
@@ -619,6 +687,7 @@ export function mountCameraTab(container, app) {
         palette: camState.palette,
         aiNote: camState.aiText || buildLocalPhotoAnalysis(camState.palette, camState.mode, camState.epochId),
         aiSource: camState.aiSource,
+        aiClipId: camState.aiSource === 'local' ? localClipId(camState.mode, camState.epochId) : null,
         createdAt: new Date().toISOString(),
       });
       app.recordModeUsed(camState.mode);
