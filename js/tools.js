@@ -79,8 +79,8 @@ export function mountToolsTab(container, app) {
     const ctx = canvas.getContext('2d');
     const label = body.querySelector('#seismo-label');
 
-    body.querySelector('#t-say').addEventListener('click', () =>
-      speak('Сейсмограф ловит дрожь земли! Положи телефон на стол, включи датчик и осторожно топни.', { clipId: 'tool_seismo' })
+    body.querySelector('#t-say').addEventListener('click', (e) =>
+      speak('Сейсмограф ловит дрожь земли! Положи телефон на стол, включи датчик и осторожно топни.', { clipId: 'tool_seismo', triggerEl: e.currentTarget })
     );
     body.querySelector('#seismo-stomp').addEventListener('click', () => {
       const p = 0.58 + Math.random() * 0.4;
@@ -88,6 +88,17 @@ export function mountToolsTab(container, app) {
       setTimeout(() => pushSeismo(p * 0.55), 65);
       setTimeout(() => pushSeismo(p * 0.25), 130);
       playSeismoThud();
+      try { navigator.vibrate?.(p > 0.65 ? 28 : 16); } catch {}
+      const dial = body.querySelector('.watch-dial');
+      if (dial) {
+        dial.classList.remove('quake');
+        void dial.offsetWidth;
+        dial.classList.add('quake');
+        if (p > 0.68) {
+          const r = dial.getBoundingClientRect();
+          app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 14, ['#FFD985', '#7CF2CA', '#FFFFFF']);
+        }
+      }
       app.recordTool('seismoDone', Math.round(seismo.peak * 100));
     });
     body.querySelector('#seismo-start').addEventListener('click', async () => {
@@ -212,10 +223,10 @@ export function mountToolsTab(container, app) {
       app.recordTool('compassDone', 1);
     });
     canvas.addEventListener('pointerup', () => { dragX = null; });
-    body.querySelector('#t-say').addEventListener('click', () => {
+    body.querySelector('#t-say').addEventListener('click', (e) => {
       const h = ((compass.heading % 360) + 360) % 360;
       const clipId = (h < 45 || h >= 315) ? 'tool_compass_n' : h < 135 ? 'tool_compass_e' : h < 225 ? 'tool_compass_s' : 'tool_compass_w';
-      speak(hint.textContent, { clipId });
+      speak(hint.textContent, { clipId, triggerEl: e.currentTarget });
     });
     body.querySelector('#comp-live').addEventListener('click', async () => {
       if (typeof DeviceOrientationEvent === 'undefined') {
@@ -255,10 +266,10 @@ export function mountToolsTab(container, app) {
           <div class="timer-display" id="hg-text">01:00</div>
         </div>
         <div class="filter-row" style="justify-content:center;">
-          <button class="pill-btn" type="button" data-sec="30">30 сек</button>
-          <button class="pill-btn" type="button" data-sec="60">1 мин</button>
-          <button class="pill-btn" type="button" data-sec="180">3 мин</button>
-          <button class="pill-btn" type="button" data-sec="300">5 мин</button>
+          <button class="pill-btn ${hourglass.total === 30 ? 'active' : ''}" type="button" data-sec="30">30 сек</button>
+          <button class="pill-btn ${hourglass.total === 60 ? 'active' : ''}" type="button" data-sec="60">1 мин</button>
+          <button class="pill-btn ${hourglass.total === 180 ? 'active' : ''}" type="button" data-sec="180">3 мин</button>
+          <button class="pill-btn ${hourglass.total === 300 ? 'active' : ''}" type="button" data-sec="300">5 мин</button>
         </div>
         <div class="photo-actions-row">
           <button class="btn-main" type="button" id="hg-toggle">${hourglass.running ? 'Пауза' : 'Старт'}</button>
@@ -327,13 +338,14 @@ export function mountToolsTab(container, app) {
     }
     updateUi();
 
-    body.querySelector('#t-say').addEventListener('click', () => speak('Выбери время и нажми старт.', { clipId: 'tool_timer_help' }));
+    body.querySelector('#t-say').addEventListener('click', (e) => speak('Выбери время и нажми старт.', { clipId: 'tool_timer_help', triggerEl: e.currentTarget }));
     body.querySelectorAll('[data-sec]').forEach((b) => {
       b.addEventListener('click', () => {
         hourglass.running = false;
         if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
         hourglass.total = Number(b.dataset.sec);
         hourglass.left = hourglass.total;
+        body.querySelectorAll('[data-sec]').forEach((x) => x.classList.toggle('active', x === b));
         updateUi();
       });
     });
@@ -351,6 +363,9 @@ export function mountToolsTab(container, app) {
             hourglass.left = 0; hourglass.running = false;
             clearInterval(timerInterval);
             playBell();
+            try { navigator.vibrate?.([20, 40, 20]); } catch {}
+            app.burstParticles(window.innerWidth / 2, window.innerHeight * 0.42, 30);
+            app.showToast('Время вышло!', 'Проверь свой опыт!', 'hourglass');
             speak('Время вышло! Проверь свой опыт!', { clipId: 'tool_timer_done' });
           }
           updateUi();

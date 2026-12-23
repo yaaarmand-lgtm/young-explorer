@@ -7,6 +7,7 @@ import { renderBadgeSvg } from './seals.js';
 import { renderClubDiploma, shareOrDownloadCanvas } from './diploma.js';
 import { playStamp, playSparkle, speak } from './sound.js';
 import { iconSvg } from './icons.js';
+import { escapeHtml } from './logic.js';
 
 export function mountAlbumTab(container, app) {
   let subTab = 'badges';
@@ -23,7 +24,10 @@ export function mountAlbumTab(container, app) {
         <div class="stamp-status">${badge.claimed ? 'В коллекции' : badge.readyToClaim ? 'Готова · удержи палец' : `Прогресс: ${badge.progress} из ${badge.total}`}</div>
         <div class="stamp-target ${badge.claimed ? 'done' : badge.readyToClaim ? 'ready' : 'locked'}" id="stamp-pad" role="button" tabindex="0" aria-label="${badge.readyToClaim ? `Прижми и удержи печать 1 секунду: ${badge.title}` : badge.title}">
           ${renderBadgeSvg(badge.icon, badge.claimed || badge.readyToClaim ? badge.color : '#8D9693', badge.claimed || badge.readyToClaim ? badge.accent : '#E4E8E6')}
-          <div class="stamp-ring"></div>
+          <svg class="stamp-progress-svg" viewBox="0 0 200 200" aria-hidden="true">
+            <circle class="stamp-progress-track" cx="100" cy="100" r="92" />
+            <circle class="stamp-progress-arc" cx="100" cy="100" r="92" />
+          </svg>
         </div>
         <h2 class="sheet-title">${badge.title}</h2>
         <p class="sheet-desc">${badge.hint}</p>
@@ -32,13 +36,21 @@ export function mountAlbumTab(container, app) {
     `;
     document.body.appendChild(modal);
     const pad = modal.querySelector('#stamp-pad');
-    const close = () => { if (holdTimer) clearTimeout(holdTimer); modal.remove(); };
+    const close = () => {
+      if (holdTimer) clearTimeout(holdTimer);
+      document.removeEventListener('keydown', onKey);
+      modal.remove();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     modal.querySelector('#bs-close').addEventListener('click', close);
 
     if (badge.readyToClaim) {
       const triggerClaim = () => {
         pad.classList.remove('pressing');
         playStamp();
+        try { navigator.vibrate?.([20, 30, 40]); } catch {}
         const r = pad.getBoundingClientRect();
         app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 42);
         app.claimBadge(badge.id);
@@ -102,10 +114,10 @@ export function mountAlbumTab(container, app) {
     }
   }
 
-  function sayPhotoNote(p) {
+  function sayPhotoNote(p, triggerEl = null) {
     if (!p?.aiNote) return;
     const clipId = p.aiClipId || (p.aiSource === 'local' && p.mode ? (p.mode === 'time_machine' && p.epochId ? `obs_time_machine_${p.epochId}` : `obs_${p.mode}`) : null);
-    speak(p.aiNote, { clipId });
+    speak(p.aiNote, { clipId, triggerEl });
   }
 
   function openPhotoLightbox(p) {
@@ -116,9 +128,9 @@ export function mountAlbumTab(container, app) {
     modal.innerHTML = `
       <div class="sheet-card photo-lightbox">
         <button class="sheet-close" type="button" id="lb-close" aria-label="Закрыть">${iconSvg('close', { size: 18 })}</button>
-        <img class="lightbox-img" src="${p.dataUrl}" alt="${p.title}" />
-        <h2 class="sheet-title">${p.title}</h2>
-        ${p.aiNote ? `<p class="sheet-desc">${p.aiNote}</p>` : ''}
+        <img class="lightbox-img" src="${p.dataUrl}" alt="${escapeHtml(p.title)}" />
+        <h2 class="sheet-title">${escapeHtml(p.title)}</h2>
+        ${p.aiNote ? `<p class="sheet-desc">${escapeHtml(p.aiNote)}</p>` : ''}
         <div class="photo-actions-row">
           ${p.aiNote ? `<button class="btn-soft" type="button" id="lb-say">${iconSvg('volumeOn', { size: 17 })} Послушать</button>` : ''}
           <button class="btn-main" type="button" id="lb-share">${iconSvg('share', { size: 17 })} Поделиться</button>
@@ -126,10 +138,15 @@ export function mountAlbumTab(container, app) {
       </div>
     `;
     document.body.appendChild(modal);
-    const close = () => modal.remove();
+    const close = () => {
+      document.removeEventListener('keydown', onKey);
+      modal.remove();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
     modal.querySelector('#lb-close').addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
-    modal.querySelector('#lb-say')?.addEventListener('click', () => sayPhotoNote(p));
+    modal.querySelector('#lb-say')?.addEventListener('click', (e) => sayPhotoNote(p, e.currentTarget));
     modal.querySelector('#lb-share').addEventListener('click', () => sharePhoto(p));
   }
 
@@ -149,12 +166,16 @@ export function mountAlbumTab(container, app) {
 
     const body = container.querySelector('#album-body');
     if (subTab === 'badges') {
+      const rankPct = evaluated.rank.nextTitle
+        ? Math.min(100, Math.round((evaluated.stats.claimedCount / (evaluated.stats.claimedCount + evaluated.rank.remaining)) * 100))
+        : 100;
       body.innerHTML = `
         <div class="rank-hero">
           <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Лисёнок" /></div>
-          <div>
+          <div class="rank-hero-meta">
             <h3>${evaluated.rank.title}</h3>
             <small>${evaluated.rank.nextTitle ? `До «${evaluated.rank.nextTitle}» ещё ${evaluated.rank.remaining}` : 'Высшее звание клуба!'}</small>
+            <div class="progress-track on-dark"><div class="progress-fill gold" style="width:${rankPct}%;"></div></div>
           </div>
         </div>
         <div class="badges-grid">
@@ -189,10 +210,10 @@ export function mountAlbumTab(container, app) {
               .map(
                 (p) => `
               <article class="photo-card">
-                <img src="${p.dataUrl}" alt="${p.title}" class="photo-card-img" data-view-p="${p.id}" role="button" tabindex="0" aria-label="Открыть фото: ${p.title}" />
+                <img src="${p.dataUrl}" alt="${escapeHtml(p.title)}" class="photo-card-img" data-view-p="${p.id}" role="button" tabindex="0" aria-label="Открыть фото: ${escapeHtml(p.title)}" />
                 <div class="photo-card-body">
-                  <strong>${p.title}</strong>
-                  ${p.aiNote ? `<p>${p.aiNote}</p>` : ''}
+                  <strong>${escapeHtml(p.title)}</strong>
+                  ${p.aiNote ? `<p>${escapeHtml(p.aiNote)}</p>` : ''}
                   <div class="photo-card-actions">
                     <div style="display:flex;gap:6px;align-items:center;">
                       ${p.aiNote ? `<button class="voice-fab" type="button" data-say-p="${p.id}" aria-label="Озвучить" title="Озвучить">${iconSvg('volumeOn', { size: 16 })}</button>` : ''}
@@ -213,9 +234,9 @@ export function mountAlbumTab(container, app) {
           });
         });
         body.querySelectorAll('[data-say-p]').forEach((b) => {
-          b.addEventListener('click', () => {
+          b.addEventListener('click', (e) => {
             const p = app.state.photos.find((x) => x.id === b.dataset.sayP);
-            if (p) sayPhotoNote(p);
+            if (p) sayPhotoNote(p, e.currentTarget);
           });
         });
         body.querySelectorAll('[data-share-p]').forEach((b) => {
@@ -238,7 +259,7 @@ export function mountAlbumTab(container, app) {
           <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Лисёнок" /></div>
           <div>
             <small>Удостоверение исследователя</small>
-            <h3>${app.state.profile.childName || 'Юный исследователь'}</h3>
+            <h3 id="dip-hero-name">${escapeHtml(app.state.profile.childName || 'Юный исследователь')}</h3>
             <small>${evaluated.rank.title} · Нашивок: ${evaluated.stats.claimedCount}/${evaluated.stats.totalBadges}</small>
           </div>
         </div>
@@ -246,7 +267,7 @@ export function mountAlbumTab(container, app) {
           <canvas id="club-dip-canvas" width="2970" height="2100"></canvas>
         </div>
         <div class="dip-form">
-          <input id="dip-name-in" type="text" maxlength="40" value="${app.state.profile.childName || ''}" placeholder="Имя ребёнка (необязательно)" />
+          <input id="dip-name-in" type="text" maxlength="40" value="${escapeHtml(app.state.profile.childName || '')}" placeholder="Имя ребёнка (необязательно)" />
           <div class="tool-tabs cols-3">
             ${DIPLOMA_THEMES.map((t) => `<button class="pill-btn ${app.state.profile.diplomaTheme === t.id ? 'active' : ''}" type="button" data-dtheme="${t.id}">${t.shortTitle || t.title}</button>`).join('')}
           </div>
@@ -257,15 +278,28 @@ export function mountAlbumTab(container, app) {
         </div>
       `;
       const canvas = body.querySelector('#club-dip-canvas');
+      const heroNameEl = body.querySelector('#dip-hero-name');
       const draw = () => renderClubDiploma(canvas, { state: app.state, evaluated: app.evaluated });
       draw();
 
-      body.querySelector('#dip-name-in').addEventListener('input', (e) => { app.updateProfile({ childName: e.target.value }); draw(); });
+      body.querySelector('#dip-name-in').addEventListener('input', (e) => {
+        app.updateProfile({ childName: e.target.value });
+        if (heroNameEl) heroNameEl.textContent = e.target.value.trim() || 'Юный исследователь';
+        draw();
+      });
       body.querySelectorAll('[data-dtheme]').forEach((b) => {
-        b.addEventListener('click', () => { app.updateProfile({ diplomaTheme: b.dataset.dtheme }); render(); });
+        b.addEventListener('click', () => {
+          app.updateProfile({ diplomaTheme: b.dataset.dtheme });
+          body.querySelectorAll('[data-dtheme]').forEach((x) => x.classList.toggle('active', x === b));
+          draw();
+        });
       });
       body.querySelectorAll('[data-dseal]').forEach((b) => {
-        b.addEventListener('click', () => { app.updateProfile({ diplomaSeal: b.dataset.dseal }); render(); });
+        b.addEventListener('click', () => {
+          app.updateProfile({ diplomaSeal: b.dataset.dseal });
+          body.querySelectorAll('[data-dseal]').forEach((x) => x.classList.toggle('active', x === b));
+          draw();
+        });
       });
       body.querySelector('#dip-share-btn').addEventListener('click', async () => {
         await draw();

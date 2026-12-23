@@ -111,27 +111,33 @@ export async function loadAppState() {
   return createInitialState();
 }
 
-export async function saveAppState(state) {
-  const db = await openDb();
-  if (db) {
-    const ok = await new Promise((resolve) => {
-      try {
-        const tx = db.transaction(STORE_KV, 'readwrite');
-        tx.objectStore(STORE_KV).put(state, 'state');
-        tx.oncomplete = () => resolve(true);
-        tx.onerror = () => resolve(false);
-      } catch {
-        resolve(false);
-      }
-    });
-    if (ok) return true;
-  }
-  try {
-    localStorage.setItem(LS_KEY, JSON.stringify(state));
-    return true;
-  } catch {
-    return false;
-  }
+let saveQueue = Promise.resolve(true);
+
+export function saveAppState(state) {
+  const task = async () => {
+    const db = await openDb();
+    if (db) {
+      const ok = await new Promise((resolve) => {
+        try {
+          const tx = db.transaction(STORE_KV, 'readwrite');
+          tx.objectStore(STORE_KV).put(state, 'state');
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => resolve(false);
+        } catch {
+          resolve(false);
+        }
+      });
+      if (ok) return true;
+    }
+    try {
+      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  saveQueue = saveQueue.then(task, task);
+  return saveQueue;
 }
 
 export async function resetAppState() {

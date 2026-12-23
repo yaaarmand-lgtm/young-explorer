@@ -6,6 +6,28 @@ import { EXPERIMENTS, EXPERIMENT_CATEGORIES } from './data.js';
 import { speak, stopSpeaking, playSparkle, playShutter, playTick } from './sound.js';
 import { iconSvg, EXPERIMENT_ICONS } from './icons.js';
 
+function compressImageFile(file, maxDim = 960, quality = 0.82) {
+  return new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 1, img.naturalHeight || 1));
+        const w = Math.max(1, Math.round(img.naturalWidth * scale));
+        const h = Math.max(1, Math.round(img.naturalHeight * scale));
+        const c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        resolve(c.toDataURL('image/jpeg', quality));
+      };
+      img.onerror = () => resolve(r.result);
+      img.src = r.result;
+    };
+    r.onerror = () => resolve(null);
+    r.readAsDataURL(file);
+  });
+}
+
 export function mountMissionsTab(container, app) {
   let category = 'all';
   let dailyIndex = new Date().getDate() % EXPERIMENTS.length;
@@ -26,9 +48,13 @@ export function mountMissionsTab(container, app) {
 
     function close() {
       stopSpeaking();
+      document.removeEventListener('keydown', onKey);
       modal.remove();
       render();
     }
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 
     function renderSheet() {
       const done = Boolean(app.state.completedExperiments[exp.id]);
@@ -140,25 +166,25 @@ export function mountMissionsTab(container, app) {
       }, { passive: true });
       modal.querySelector('#st-prev')?.addEventListener('click', () => { if (step > 0) { step--; renderSheet(); } });
       modal.querySelector('#st-next').addEventListener('click', () => { if (step < 3) { step++; renderSheet(); } else close(); });
-      modal.querySelector('#st-voice')?.addEventListener('click', () => {
+      modal.querySelector('#st-voice')?.addEventListener('click', (e) => {
         const suffix = step === 0 ? 'prompt' : step === 1 ? 'steps' : 'secret';
         speak(step === 0 ? exp.voicePrompt : step === 1 ? exp.steps.join(' ') : exp.secret, {
           clipId: `exp_${exp.id}_${suffix}`,
+          triggerEl: e.currentTarget,
         });
       });
-      modal.querySelector('#st-photo-in')?.addEventListener('change', (e) => {
+      modal.querySelector('#st-photo-in')?.addEventListener('change', async (e) => {
         const file = e.target.files?.[0];
+        e.target.value = '';
         if (!file) return;
-        const r = new FileReader();
-        r.onload = () => {
-          const newId = 'exp_' + exp.id + '_' + Date.now();
-          app.addPhoto({ id: newId, dataUrl: r.result, mode: 'experiment', title: exp.title, palette: [], aiNote: exp.secret, aiSource: 'local', createdAt: new Date().toISOString() });
-          photoId = newId;
-          app.completeExperiment(exp.id, { photoId });
-          playShutter();
-          renderSheet();
-        };
-        r.readAsDataURL(file);
+        const dataUrl = await compressImageFile(file);
+        if (!dataUrl) return;
+        const newId = 'exp_' + exp.id + '_' + Date.now();
+        app.addPhoto({ id: newId, dataUrl, mode: 'experiment', title: exp.title, palette: [], aiNote: exp.secret, aiSource: 'local', aiClipId: `exp_${exp.id}_secret`, createdAt: new Date().toISOString() });
+        photoId = newId;
+        app.completeExperiment(exp.id, { photoId });
+        playShutter();
+        renderSheet();
       });
       modal.querySelector('#st-done-btn')?.addEventListener('click', () => {
         app.completeExperiment(exp.id, { photoId });
@@ -178,6 +204,8 @@ export function mountMissionsTab(container, app) {
   function render() {
     const daily = EXPERIMENTS[dailyIndex];
     const doneMap = app.state.completedExperiments || {};
+    const doneCount = Object.keys(doneMap).length;
+    const pct = Math.min(100, Math.round((doneCount / EXPERIMENTS.length) * 100));
     const list = category === 'all' ? EXPERIMENTS : EXPERIMENTS.filter((e) => e.category === category);
 
     container.innerHTML = `
@@ -196,6 +224,14 @@ export function mountMissionsTab(container, app) {
             <button class="cam-glass-btn" style="width:48px;height:48px;" type="button" id="daily-say" aria-label="Послушать">${iconSvg('volumeOn', { size: 19 })}</button>
           </div>
         </div>
+      </div>
+
+      <div class="progress-summary">
+        <div class="progress-summary-head">
+          <span>Выполнено опытов</span>
+          <strong>${doneCount} из ${EXPERIMENTS.length}</strong>
+        </div>
+        <div class="progress-track"><div class="progress-fill" style="width:${pct}%;"></div></div>
       </div>
 
       <div class="filter-row">
@@ -249,7 +285,7 @@ export function mountMissionsTab(container, app) {
       spin();
     });
     container.querySelector('#daily-open').addEventListener('click', () => openExperimentStory(daily));
-    container.querySelector('#daily-say').addEventListener('click', () => speak(daily.voicePrompt, { clipId: `exp_${daily.id}_prompt` }));
+    container.querySelector('#daily-say').addEventListener('click', (e) => speak(daily.voicePrompt, { clipId: `exp_${daily.id}_prompt`, triggerEl: e.currentTarget }));
 
     container.querySelectorAll('[data-ecat]').forEach((btn) => {
       btn.addEventListener('click', () => { category = btn.dataset.ecat; render(); });

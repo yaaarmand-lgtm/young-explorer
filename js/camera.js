@@ -5,8 +5,8 @@
  */
 
 import { CAMERA_MODES, EPOCHS } from './data.js';
-import { extractPaletteFromPixels, buildLocalPhotoAnalysis, askFreeVisionAi } from './logic.js';
-import { playShutter, playModeFx, speak, playSparkle, playBrushSparkle, playTick } from './sound.js';
+import { extractPaletteFromPixels, buildLocalPhotoAnalysis, askFreeVisionAi, escapeHtml } from './logic.js';
+import { playShutter, playModeFx, speak, playSparkle, playBrushSparkle, playTick, playMarimbaNote } from './sound.js';
 import { iconSvg, CAMERA_MODE_ICON } from './icons.js';
 
 const CANVAS_W = 640;
@@ -67,6 +67,11 @@ const camState = {
   sourceCanvas: null,
   pastCanvas: null,
   maskCanvas: null,
+  compositeCanvas: null,
+  effectCacheCanvas: null,
+  effectCacheKey: '',
+  sourceVersion: 0,
+  lastCoverageCheckAt: 0,
   palette: [],
   aiText: '',
   aiSource: 'local',
@@ -247,7 +252,10 @@ export function resetCameraState() {
   camState.busyAi = false;
   camState.hasScrubbed = false;
   camState.revealedEpochs.clear();
+  camState.lastSparkleAt = 0;
   camState.lastPortalTier = -1;
+  camState.effectCacheKey = '';
+  camState.sourceVersion++;
   if (camState.maskCanvas) {
     const mctx = camState.maskCanvas.getContext('2d');
     mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
@@ -265,6 +273,8 @@ export function mountCameraTab(container, app) {
     camState.sourceCanvas = createOffscreen();
     camState.pastCanvas = createOffscreen();
     camState.maskCanvas = createOffscreen();
+    camState.compositeCanvas = createOffscreen();
+    camState.effectCacheCanvas = createOffscreen();
     // Приоткроем красивое «окошко» в эпоху справа, чтобы жест был сразу понятен
     const mctx = camState.maskCanvas.getContext('2d');
     mctx.fillStyle = '#fff';
@@ -283,6 +293,7 @@ export function mountCameraTab(container, app) {
 
     if (!camState.hasCustomPhoto && presentImg) {
       drawCover(camState.sourceCanvas.getContext('2d'), presentImg);
+      camState.sourceVersion++;
     }
 
     const pctx = camState.pastCanvas.getContext('2d');
@@ -306,12 +317,15 @@ export function mountCameraTab(container, app) {
 
     if (camState.mode === 'time_machine') {
       ctx.drawImage(camState.sourceCanvas, 0, 0);
-      const masked = createOffscreen();
-      const mctx = masked.getContext('2d');
+      if (!camState.compositeCanvas) camState.compositeCanvas = createOffscreen();
+      const mctx = camState.compositeCanvas.getContext('2d');
+      mctx.globalCompositeOperation = 'source-over';
+      mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
       mctx.drawImage(camState.pastCanvas, 0, 0);
       mctx.globalCompositeOperation = 'destination-in';
       mctx.drawImage(camState.maskCanvas, 0, 0);
-      ctx.drawImage(masked, 0, 0);
+      mctx.globalCompositeOperation = 'source-over';
+      ctx.drawImage(camState.compositeCanvas, 0, 0);
 
       // Светящееся золотое кольцо-кисть при проведении пальцем
       if (camState.isDrawing && camState.brushPos) {
@@ -321,10 +335,17 @@ export function mountCameraTab(container, app) {
         ctx.arc(camState.brushPos.x, camState.brushPos.y, 48, 0, Math.PI * 2);
         ctx.stroke();
       }
-    } else if (camState.mode === 'fossil') {
-      drawFossil(ctx, camState.sourceCanvas);
-    } else if (camState.mode === 'biolum') {
-      drawBiolum(ctx, camState.sourceCanvas);
+    } else if (camState.mode === 'fossil' || camState.mode === 'biolum') {
+      if (!camState.effectCacheCanvas) camState.effectCacheCanvas = createOffscreen();
+      const key = `${camState.mode}:${camState.sourceVersion}`;
+      if (camState.effectCacheKey !== key) {
+        const ectx = camState.effectCacheCanvas.getContext('2d');
+        ectx.clearRect(0, 0, CANVAS_W, CANVAS_H);
+        if (camState.mode === 'fossil') drawFossil(ectx, camState.sourceCanvas);
+        else drawBiolum(ectx, camState.sourceCanvas);
+        camState.effectCacheKey = key;
+      }
+      ctx.drawImage(camState.effectCacheCanvas, 0, 0);
     } else if (camState.mode === 'portal') {
       drawPortal(ctx, camState.sourceCanvas, camState.portalImg);
     } else {
@@ -340,6 +361,9 @@ export function mountCameraTab(container, app) {
       img.onload = async () => {
         camState.hasCustomPhoto = true;
         drawCover(camState.sourceCanvas.getContext('2d'), img);
+        camState.sourceVersion++;
+        camState.effectCacheKey = '';
+        camState.revealedEpochs.clear();
         const mctx = camState.maskCanvas.getContext('2d');
         mctx.clearRect(0, 0, CANVAS_W, CANVAS_H);
         mctx.fillStyle = '#fff';
@@ -436,11 +460,11 @@ export function mountCameraTab(container, app) {
         <div class="palette-grid">
           ${camState.palette
             .map(
-              (c) => `
-            <div class="swatch-card">
+              (c, idx) => `
+            <button class="swatch-card" type="button" data-swatch-idx="${idx}" aria-label="Цвет ${escapeHtml(c.name)}">
               <div class="swatch-dot" style="background:${c.hex};"></div>
-              <strong>${c.name}</strong>
-            </div>`
+              <strong>${escapeHtml(c.name)}</strong>
+            </button>`
             )
             .join('')}
         </div>
@@ -487,7 +511,7 @@ export function mountCameraTab(container, app) {
             <span>${camState.aiSource === 'local' ? 'Наблюдение исследователя' : `Ответ ИИ (${camState.aiSource})`}</span>
             <button class="voice-fab" type="button" id="cam-say-ai" aria-label="Озвучить">${iconSvg('volumeOn', { size: 17 })}</button>
           </div>
-          <p>${camState.aiText}</p>
+          <p>${escapeHtml(camState.aiText)}</p>
         </div>
       `
           : ''
@@ -520,6 +544,27 @@ export function mountCameraTab(container, app) {
       return total ? hit / total : 0;
     }
 
+    const checkRevealProgress = (force = false) => {
+      if (camState.mode !== 'time_machine' || camState.revealedEpochs.has(camState.epochId)) return;
+      const now = Date.now();
+      if (!force && now - camState.lastCoverageCheckAt < 180) return;
+      camState.lastCoverageCheckAt = now;
+      if (measureMaskCoverage() >= 0.58) {
+        camState.revealedEpochs.add(camState.epochId);
+        const mctx = camState.maskCanvas.getContext('2d');
+        mctx.fillStyle = '#fff';
+        mctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
+        paintMain();
+        const ep = EPOCHS.find((x) => x.id === camState.epochId);
+        playSparkle();
+        app.burstParticles(window.innerWidth * 0.5, window.innerHeight * 0.34, 34);
+        if (ep) {
+          app.showToast('Эпоха открыта!', ep.title, 'sparkles');
+          speak(ep.voice, { clipId: `epoch_${ep.id}` });
+        }
+      }
+    };
+
     const handlePointer = (e) => {
       const p = getPos(e);
       camState.brushPos = p;
@@ -535,19 +580,7 @@ export function mountCameraTab(container, app) {
           camState.lastSparkleAt = now;
           app.burstParticles(e.clientX, e.clientY, 3);
         }
-        if (!camState.revealedEpochs.has(camState.epochId) && measureMaskCoverage() >= 0.58) {
-          camState.revealedEpochs.add(camState.epochId);
-          mctx.fillStyle = '#fff';
-          mctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
-          paintMain();
-          const ep = EPOCHS.find((x) => x.id === camState.epochId);
-          playSparkle();
-          app.burstParticles(window.innerWidth * 0.5, window.innerHeight * 0.34, 34);
-          if (ep) {
-            app.showToast('Эпоха открыта!', ep.title, 'sparkles');
-            speak(ep.voice, { clipId: `epoch_${ep.id}` });
-          }
-        }
+        checkRevealProgress(false);
       } else if (camState.mode === 'portal') {
         camState.portalX = Math.max(96, Math.min(CANVAS_W - 96, p.x));
         camState.portalY = Math.max(96, Math.min(CANVAS_H - 96, p.y));
@@ -578,6 +611,7 @@ export function mountCameraTab(container, app) {
       handlePointer(e);
     });
     const endDraw = () => {
+      if (camState.isDrawing) checkRevealProgress(true);
       camState.isDrawing = false;
       camState.brushPos = null;
       paintMain();
@@ -636,13 +670,27 @@ export function mountCameraTab(container, app) {
 
     container.querySelector('#cam-file-input')?.addEventListener('change', (e) => {
       loadImageFile(e.target.files?.[0]);
+      e.target.value = '';
     });
 
-    container.querySelector('#cam-say-hint')?.addEventListener('click', () => speak(modeInfo.hint, { clipId: `hint_${camState.mode}` }));
-    container.querySelector('#cam-say-fact')?.addEventListener('click', () => speak(modeInfo.fact, { clipId: `fact_${camState.mode}` }));
-    container.querySelector('#cam-say-ai')?.addEventListener('click', () => {
+    container.querySelectorAll('[data-swatch-idx]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = Number(btn.dataset.swatchIdx);
+        const c = camState.palette[idx];
+        if (!c) return;
+        playMarimbaNote(idx);
+        const r = btn.getBoundingClientRect();
+        app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 16, [c.hex, '#ffffff', '#ffd985']);
+        try { navigator.vibrate?.(12); } catch {}
+        app.showToast('Цвет природы', c.name, 'palette');
+      });
+    });
+
+    container.querySelector('#cam-say-hint')?.addEventListener('click', (e) => speak(modeInfo.hint, { clipId: `hint_${camState.mode}`, triggerEl: e.currentTarget }));
+    container.querySelector('#cam-say-fact')?.addEventListener('click', (e) => speak(modeInfo.fact, { clipId: `fact_${camState.mode}`, triggerEl: e.currentTarget }));
+    container.querySelector('#cam-say-ai')?.addEventListener('click', (e) => {
       const clipId = camState.aiSource === 'local' ? localClipId(camState.mode, camState.epochId) : null;
-      speak(camState.aiText, { clipId });
+      speak(camState.aiText, { clipId, triggerEl: e.currentTarget });
     });
 
     container.querySelector('#cam-ai-btn')?.addEventListener('click', async () => {

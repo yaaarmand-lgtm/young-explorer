@@ -34,6 +34,15 @@ function rgbToHsl(r, g, b) {
   return { h, s, l };
 }
 
+export function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
 export function rgbToHex(r, g, b) {
   return (
     '#' +

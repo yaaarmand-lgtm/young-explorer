@@ -2,9 +2,9 @@
  * Главный контроллер iPhone-first PWA «Юный исследователь» (3D-версия).
  */
 
-import { evaluateBadges } from './logic.js';
+import { evaluateBadges, escapeHtml } from './logic.js';
 import { loadAppState, saveAppState, resetAppState } from './storage.js';
-import { setMuted, getMuted, playSparkle, speak } from './sound.js';
+import { setMuted, getMuted, playSparkle, speak, stopSpeaking } from './sound.js';
 import { iconSvg } from './icons.js';
 import { mountCameraTab, resetCameraState } from './camera.js';
 import { mountToolsTab } from './tools.js';
@@ -25,8 +25,10 @@ function resizeFx() {
 window.addEventListener('resize', resizeFx);
 resizeFx();
 
-function burstParticles(x, y, count = 28) {
-  const colors = ['#ffd985', '#e3883a', '#7af0e0', '#8be09e', '#ffffff'];
+function burstParticles(x, y, count = 28, customColors = null) {
+  const colors = Array.isArray(customColors) && customColors.length
+    ? customColors
+    : ['#ffd985', '#e3883a', '#7af0e0', '#8be09e', '#ffffff'];
   for (let i = 0; i < count; i++) {
     const a = Math.random() * Math.PI * 2;
     const sp = 2 + Math.random() * 5.6;
@@ -64,15 +66,22 @@ function tickFx() {
   fxRaf = particles.length ? requestAnimationFrame(tickFx) : null;
 }
 
-function showToast(title, text, iconName = 'sparkles') {
+function showToast(title, text, iconName = 'sparkles', { onClick = null } = {}) {
   const host = document.getElementById('toast-host');
   host.innerHTML = '';
   const el = document.createElement('div');
   el.className = 'toast';
-  el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 20 })}</div><div><strong>${title}</strong><span>${text}</span></div>`;
-  el.addEventListener('click', () => el.remove());
+  el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 20 })}</div><div><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></div>`;
+  if (typeof onClick === 'function') {
+    el.addEventListener('click', () => {
+      el.remove();
+      onClick();
+    });
+  } else {
+    el.addEventListener('click', () => el.remove());
+  }
   host.appendChild(el);
-  setTimeout(() => { if (el.parentNode) el.remove(); }, 2600);
+  setTimeout(() => { if (el.parentNode) el.remove(); }, 2800);
 }
 
 const MASCOT_LINES = [
@@ -126,10 +135,14 @@ const app = {
   notifyNewReady(prevReadyIds) {
     const newlyReady = this.evaluated.badges.filter((b) => b.readyToClaim && !prevReadyIds.has(b.id));
     if (newlyReady.length === 1) {
-      showToast('Новая нашивка ждёт!', `Открой «Нашивки» и выдави «${newlyReady[0].title}»`, 'award');
+      showToast('Новая нашивка ждёт!', `Нажми, чтобы открыть «${newlyReady[0].title}»`, 'award', {
+        onClick: () => switchTab('album'),
+      });
       playSparkle();
     } else if (newlyReady.length > 1) {
-      showToast(`Новых нашивок: ${newlyReady.length}!`, 'Открой «Нашивки» и выдави печати', 'award');
+      showToast(`Новых нашивок: ${newlyReady.length}!`, 'Нажми, чтобы открыть «Нашивки»', 'award', {
+        onClick: () => switchTab('album'),
+      });
       playSparkle();
     }
   },
@@ -187,17 +200,6 @@ const app = {
     this.persist();
   },
 
-  addAudioNote(audioId, dataUrl) {
-    const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
-    this.state.audioNotes[audioId] = dataUrl;
-    this.persist().then(() => this.notifyNewReady(prev));
-  },
-
-  addCustomLink(link) {
-    this.state.customLinks.push(link);
-    this.persist();
-  },
-
   claimBadge(badgeId) {
     const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
     if (!this.state.claimedBadges.includes(badgeId)) {
@@ -227,7 +229,14 @@ const app = {
       .join('');
     modal.classList.remove('hidden');
 
-    const close = () => modal.classList.add('hidden');
+    const close = () => {
+      modal.classList.add('hidden');
+      document.removeEventListener('keydown', onKey);
+      modal.onclick = null;
+    };
+    const onKey = (e) => { if (e.key === 'Escape') close(); };
+    document.addEventListener('keydown', onKey);
+    modal.onclick = (e) => { if (e.target === modal) close(); };
     document.getElementById('pg-close').onclick = close;
     box.querySelectorAll('[data-ans]').forEach((btn) => {
       btn.onclick = () => {
@@ -259,6 +268,7 @@ function renderTabBar() {
 }
 
 function switchTab(tabId) {
+  stopSpeaking();
   if (typeof app.cleanupCurrent === 'function') {
     app.cleanupCurrent();
     app.cleanupCurrent = null;
@@ -291,7 +301,16 @@ function openParentSettings() {
   modIn.value = app.state.aiSettings.model || '';
   modal.classList.remove('hidden');
 
-  document.getElementById('ps-close').onclick = () => modal.classList.add('hidden');
+  const close = () => {
+    modal.classList.add('hidden');
+    document.removeEventListener('keydown', onKey);
+    modal.onclick = null;
+  };
+  const onKey = (e) => { if (e.key === 'Escape') close(); };
+  document.addEventListener('keydown', onKey);
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+
+  document.getElementById('ps-close').onclick = close;
   document.getElementById('ps-save').onclick = async () => {
     app.state.profile.childName = nameIn.value.trim().slice(0, 40);
     app.state.aiSettings = {
@@ -300,7 +319,7 @@ function openParentSettings() {
       model: modIn.value.trim(),
     };
     await app.persist();
-    modal.classList.add('hidden');
+    close();
     showToast('Сохранено', app.state.aiSettings.apiKey ? 'Бесплатный ИИ подключён.' : 'Работает офлайн-режим.', 'check');
     switchTab(app.activeTab);
   };
@@ -310,7 +329,7 @@ function openParentSettings() {
     app.evaluated = evaluateBadges(app.state);
     resetCameraState();
     app.refreshHeader();
-    modal.classList.add('hidden');
+    close();
     switchTab('camera');
     showToast('Готово', 'Все данные очищены.', 'refresh');
   };
@@ -349,10 +368,18 @@ async function init() {
     burstParticles(r.left + r.width / 2, r.top + r.height / 2, 14);
     try { navigator.vibrate?.(15); } catch {}
     showToast('Совет исследователя', line.text, 'sparkles');
-    speak(line.text, { clipId: line.id });
+    speak(line.text, { clipId: line.id, triggerEl: avatarBtn });
   });
 
   if ('serviceWorker' in navigator) {
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (hadController && !reloaded) {
+        reloaded = true;
+        window.location.reload();
+      }
+    });
     navigator.serviceWorker.register('./sw.js').then((reg) => reg.update().catch(() => {})).catch(() => {});
   }
 

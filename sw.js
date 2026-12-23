@@ -1,6 +1,6 @@
-/* Service Worker для офлайн-работы PWA «Юный исследователь» (v6 — живая русская MP3-озвучка) */
+/* Service Worker для офлайн-работы PWA «Юный исследователь» (v7 — аудит UX, скорости и безопасности) */
 
-const CACHE_NAME = 'explorer-pwa-v6';
+const CACHE_NAME = 'explorer-pwa-v7';
 
 const PRECACHE_URLS = [
   './',

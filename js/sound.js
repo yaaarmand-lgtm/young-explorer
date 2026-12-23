@@ -9,6 +9,21 @@ let isMuted = false;
 let voiceAudio = null;
 let activeCallbacks = null;
 let activeClipId = null;
+let activeTriggerEl = null;
+
+function setSpeakingTrigger(el) {
+  if (activeTriggerEl && activeTriggerEl !== el) {
+    activeTriggerEl.classList.remove('is-speaking');
+  }
+  activeTriggerEl = el || null;
+  if (activeTriggerEl) activeTriggerEl.classList.add('is-speaking');
+}
+
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pauseSpeaking();
+  });
+}
 
 function ensureVoiceAudio() {
   if (typeof Audio === 'undefined') return null;
@@ -116,6 +131,14 @@ export function playBell() {
   tone({ freq: 1174.66, dur: 0.85, type: 'sine', gainPeak: 0.07, delay: 0.18 });
 }
 
+// 4 тёплые маримба-ноты пентатоники для «Палитры-ксилофона»
+const MARIMBA_NOTES = [523.25, 659.25, 783.99, 1046.5];
+export function playMarimbaNote(index = 0) {
+  const f = MARIMBA_NOTES[((index % MARIMBA_NOTES.length) + MARIMBA_NOTES.length) % MARIMBA_NOTES.length];
+  tone({ freq: f, dur: 0.32, type: 'sine', gainPeak: 0.13, attack: 0.006 });
+  tone({ freq: f * 2, dur: 0.14, type: 'triangle', gainPeak: 0.038, attack: 0.004 });
+}
+
 // Глухой мягкий топот для сейсмографа
 export function playSeismoThud() {
   tone({ freq: 132, freqEnd: 46, dur: 0.24, type: 'sine', gainPeak: 0.22 });
@@ -173,6 +196,10 @@ function speakSynthesis(text, { onEnd, onPlayState } = {}) {
 export function stopSpeaking() {
   activeCallbacks = null;
   activeClipId = null;
+  if (activeTriggerEl) {
+    activeTriggerEl.classList.remove('is-speaking');
+    activeTriggerEl = null;
+  }
   if (voiceAudio) {
     try {
       voiceAudio.ontimeupdate = null;
@@ -230,16 +257,30 @@ export function resumeSpeaking() {
   return false;
 }
 
-export function speak(text, { clipId = null, onEnd = null, onProgress = null, onPlayState = null } = {}) {
+export function speak(text, { clipId = null, onEnd = null, onProgress = null, onPlayState = null, triggerEl = null } = {}) {
   if (isMuted) {
     if (onPlayState) onPlayState('idle');
     if (onEnd) onEnd();
     return false;
   }
 
+  // Повторный тап по уже говорящей кнопке останавливает озвучку
+  if (triggerEl && triggerEl === activeTriggerEl && (isVoicePlaying() || (typeof window !== 'undefined' && window.speechSynthesis?.speaking))) {
+    stopSpeaking();
+    return false;
+  }
+
   stopSpeaking();
   activeCallbacks = { onEnd, onProgress, onPlayState };
   activeClipId = clipId;
+  setSpeakingTrigger(triggerEl);
+
+  const clearTrigger = () => {
+    if (activeTriggerEl) {
+      activeTriggerEl.classList.remove('is-speaking');
+      activeTriggerEl = null;
+    }
+  };
 
   const audio = clipId ? ensureVoiceAudio() : null;
   if (clipId && audio) {
@@ -249,7 +290,13 @@ export function speak(text, { clipId = null, onEnd = null, onProgress = null, on
     const fallback = () => {
       if (fellBack || activeClipId !== clipId) return;
       fellBack = true;
-      speakSynthesis(text, { onEnd, onPlayState });
+      speakSynthesis(text, {
+        onEnd: () => {
+          clearTrigger();
+          if (onEnd) onEnd();
+        },
+        onPlayState,
+      });
     };
 
     audio.ontimeupdate = () => {
@@ -267,6 +314,7 @@ export function speak(text, { clipId = null, onEnd = null, onProgress = null, on
       const cb = onEnd;
       activeCallbacks = null;
       activeClipId = null;
+      clearTrigger();
       if (cb) cb();
     };
     audio.onerror = fallback;
@@ -283,5 +331,11 @@ export function speak(text, { clipId = null, onEnd = null, onProgress = null, on
     }
   }
 
-  return speakSynthesis(text, { onEnd, onPlayState });
+  return speakSynthesis(text, {
+    onEnd: () => {
+      clearTrigger();
+      if (onEnd) onEnd();
+    },
+    onPlayState,
+  });
 }

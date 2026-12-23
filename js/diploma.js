@@ -149,7 +149,15 @@ export async function renderClubDiploma(canvas, { state, evaluated }) {
   ctx.beginPath(); ctx.moveTo(210, 1742); ctx.lineTo(2320, 1742); ctx.stroke();
   ctx.fillStyle = theme.brass;
   ctx.font = '700 40px -apple-system, sans-serif';
-  const dateLine = state.profile.diplomaDate ? `Дата: ${state.profile.diplomaDate}` : 'Отличная работа, исследователь!';
+  const autoDate = (() => {
+    try {
+      return new Date().toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    } catch {
+      return '';
+    }
+  })();
+  const dateText = state.profile.diplomaDate || autoDate;
+  const dateLine = dateText ? `Дата: ${dateText}` : 'Отличная работа, исследователь!';
   ctx.fillText(`${dateLine} · Нашивок: ${evaluated.stats.claimedCount}/${evaluated.stats.totalBadges}`, 210, 1848);
 
   ctx.textAlign = 'right';
