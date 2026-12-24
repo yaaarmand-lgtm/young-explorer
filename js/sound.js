@@ -257,6 +257,22 @@ export function resumeSpeaking() {
   return false;
 }
 
+export function seekSpeaking(ratio) {
+  if (!voiceAudio || !voiceAudio.currentSrc || !Number.isFinite(voiceAudio.duration) || voiceAudio.duration <= 0) {
+    return false;
+  }
+  const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
+  try {
+    voiceAudio.currentTime = voiceAudio.duration * clamped;
+    if (activeCallbacks?.onProgress) {
+      activeCallbacks.onProgress(clamped * 100, voiceAudio.currentTime, voiceAudio.duration);
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export function speak(text, { clipId = null, onEnd = null, onProgress = null, onPlayState = null, triggerEl = null } = {}) {
   if (isMuted) {
     if (onPlayState) onPlayState('idle');

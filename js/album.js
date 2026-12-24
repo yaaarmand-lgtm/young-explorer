@@ -24,6 +24,7 @@ export function mountAlbumTab(container, app) {
         <div class="stamp-status">${badge.claimed ? 'В коллекции' : badge.readyToClaim ? 'Готова · удержи палец' : `Прогресс: ${badge.progress} из ${badge.total}`}</div>
         <div class="stamp-target ${badge.claimed ? 'done' : badge.readyToClaim ? 'ready' : 'locked'}" id="stamp-pad" role="button" tabindex="0" aria-label="${badge.readyToClaim ? `Прижми и удержи печать 1 секунду: ${badge.title}` : badge.title}">
           ${renderBadgeSvg(badge.icon, badge.claimed || badge.readyToClaim ? badge.color : '#8D9693', badge.claimed || badge.readyToClaim ? badge.accent : '#E4E8E6')}
+          <span class="medal-sheen" aria-hidden="true"></span>
           <svg class="stamp-progress-svg" viewBox="0 0 200 200" aria-hidden="true">
             <circle class="stamp-progress-track" cx="100" cy="100" r="92" />
             <circle class="stamp-progress-arc" cx="100" cy="100" r="92" />
@@ -45,6 +46,22 @@ export function mountAlbumTab(container, app) {
     document.addEventListener('keydown', onKey);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     modal.querySelector('#bs-close').addEventListener('click', close);
+    app.enableSwipeDismiss?.(modal.querySelector('.sheet-card'), close);
+
+    // Интерактивный 3D-наклон и голографический блик медали (React Bits Tilt)
+    pad.addEventListener('pointermove', (e) => {
+      const r = pad.getBoundingClientRect();
+      const px = (e.clientX - r.left) / r.width;
+      const py = (e.clientY - r.top) / r.height;
+      const rx = (0.5 - py) * 18;
+      const ry = (px - 0.5) * 18;
+      pad.style.setProperty('--mx', `${px * 100}%`);
+      pad.style.setProperty('--my', `${py * 100}%`);
+      pad.style.transform = `perspective(520px) rotateX(${rx.toFixed(1)}deg) rotateY(${ry.toFixed(1)}deg)${pad.classList.contains('pressing') ? ' scale(0.91)' : ''}`;
+    });
+    pad.addEventListener('pointerleave', () => {
+      pad.style.transform = '';
+    });
 
     if (badge.readyToClaim) {
       const triggerClaim = () => {
@@ -146,6 +163,7 @@ export function mountAlbumTab(container, app) {
     document.addEventListener('keydown', onKey);
     modal.querySelector('#lb-close').addEventListener('click', close);
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
+    app.enableSwipeDismiss?.(modal.querySelector('.sheet-card'), close);
     modal.querySelector('#lb-say')?.addEventListener('click', (e) => sayPhotoNote(p, e.currentTarget));
     modal.querySelector('#lb-share').addEventListener('click', () => sharePhoto(p));
   }

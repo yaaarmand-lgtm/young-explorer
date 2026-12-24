@@ -1,10 +1,10 @@
 /**
  * Вкладка 4: «Кино и Мир» — 3D-обложки аудио-историй с живой MP3-озвучкой,
- * настоящей паузой и прогресс-баром, а также 4 проверенные ссылки за Parent Gate.
+ * живой аудио-волной, скраббером прогресса и 4 проверенными ссылками за Parent Gate.
  */
 
 import { STORIES, CURATED_LINKS } from './data.js';
-import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, playSparkle } from './sound.js';
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, seekSpeaking, playSparkle } from './sound.js';
 import { iconSvg, LINK_ICONS } from './icons.js';
 
 const STORY_ART = {
@@ -16,15 +16,28 @@ const STORY_ART = {
   volcano: './art/epoch-volcanoes.png',
 };
 
+function fmtTime(sec) {
+  const s = Math.max(0, Math.floor(sec || 0));
+  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+}
+
 export function mountMediaTab(container, app) {
   let activeStory = null;
   let playState = 'idle'; // 'idle' | 'playing' | 'paused' | 'ended'
   let progressPct = 0;
+  let curSec = 0;
+  let durSec = 0;
 
   function syncPlayerUi() {
     const bar = container.querySelector('#sp-progress-bar');
+    const knob = container.querySelector('#sp-progress-knob');
+    const timeEl = container.querySelector('#sp-time');
+    const wave = container.querySelector('#sp-wave');
     const btn = container.querySelector('#sp-toggle');
     if (bar) bar.style.width = `${progressPct}%`;
+    if (knob) knob.style.left = `${progressPct}%`;
+    if (timeEl) timeEl.textContent = durSec > 0 ? `${fmtTime(curSec)} / ${fmtTime(durSec)}` : '';
+    if (wave) wave.classList.toggle('playing', playState === 'playing');
     if (!btn) return;
     if (playState === 'playing') {
       btn.className = 'btn-main';
@@ -41,13 +54,21 @@ export function mountMediaTab(container, app) {
   function startStoryAudio(story) {
     playState = 'playing';
     progressPct = 0;
+    curSec = 0;
+    durSec = 0;
     render();
     speak(story.text, {
       clipId: story.id,
-      onProgress: (pct) => {
+      onProgress: (pct, cur, dur) => {
         progressPct = pct;
+        curSec = cur || 0;
+        durSec = dur || 0;
         const bar = container.querySelector('#sp-progress-bar');
+        const knob = container.querySelector('#sp-progress-knob');
+        const timeEl = container.querySelector('#sp-time');
         if (bar) bar.style.width = `${pct}%`;
+        if (knob) knob.style.left = `${pct}%`;
+        if (timeEl && durSec > 0) timeEl.textContent = `${fmtTime(curSec)} / ${fmtTime(durSec)}`;
       },
       onPlayState: (st) => {
         playState = st;
@@ -56,6 +77,7 @@ export function mountMediaTab(container, app) {
       onEnd: () => {
         playState = 'ended';
         progressPct = 100;
+        curSec = durSec;
         syncPlayerUi();
         playSparkle();
       },
@@ -87,10 +109,21 @@ export function mountMediaTab(container, app) {
               <img src="${STORY_ART[activeStory.scene] || './art/story-lab-hero.png'}" alt="${activeStory.title}" />
             </div>
             <div class="story-player-body">
-              <h3>${activeStory.title}</h3>
+              <div class="story-player-title-row">
+                <h3>${activeStory.title}</h3>
+                <div class="wave-eq ${playState === 'playing' ? 'playing' : ''}" id="sp-wave" aria-hidden="true">
+                  <span></span><span></span><span></span><span></span>
+                </div>
+              </div>
               <p>${activeStory.text}</p>
-              <div class="story-progress" aria-hidden="true">
-                <div class="story-progress-bar" id="sp-progress-bar" style="width:${progressPct}%;"></div>
+              <div class="story-progress-hit" id="sp-progress-hit" role="slider" aria-label="Перемотка истории" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progressPct)}">
+                <div class="story-progress">
+                  <div class="story-progress-bar" id="sp-progress-bar" style="width:${progressPct}%;"></div>
+                  <div class="story-progress-knob" id="sp-progress-knob" style="left:${progressPct}%;"></div>
+                </div>
+              </div>
+              <div class="story-time-row">
+                <span id="sp-time">${durSec > 0 ? `${fmtTime(curSec)} / ${fmtTime(durSec)}` : ''}</span>
               </div>
               <div class="photo-actions-row">
                 <button class="${playState === 'playing' ? 'btn-main' : 'btn-gold'}" type="button" id="sp-toggle">${
@@ -111,7 +144,7 @@ export function mountMediaTab(container, app) {
         <div class="stories-grid">
           ${STORIES.map(
             (s) => `
-            <button class="story-tile" type="button" data-story="${s.id}">
+            <button class="story-tile ${activeStory?.id === s.id ? 'active' : ''}" type="button" data-story="${s.id}">
               <img src="${STORY_ART[s.scene] || './art/story-lab-hero.png'}" alt="${s.title}" />
               <div class="story-tile-scrim">
                 <div class="story-tile-title">${s.title}</div>
@@ -122,7 +155,7 @@ export function mountMediaTab(container, app) {
         </div>
       </div>
 
-      <div style="margin-top:6px;">
+      <div style="margin-top:8px;">
         <div class="section-label-row">
           <h2>Окно в мир</h2>
         </div>
@@ -148,6 +181,14 @@ export function mountMediaTab(container, app) {
     `;
 
     if (activeStory) {
+      container.querySelector('#sp-progress-hit')?.addEventListener('click', (e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
+        if (seekSpeaking(ratio)) {
+          progressPct = ratio * 100;
+          syncPlayerUi();
+        }
+      });
       container.querySelector('#sp-toggle').addEventListener('click', () => {
         if (playState === 'playing') {
           pauseSpeaking();
@@ -161,6 +202,8 @@ export function mountMediaTab(container, app) {
         stopSpeaking();
         playState = 'idle';
         progressPct = 0;
+        curSec = 0;
+        durSec = 0;
         activeStory = null;
         render();
       });

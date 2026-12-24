@@ -110,6 +110,60 @@ const app = {
   showToast,
   burstParticles,
 
+  enableSwipeDismiss(cardEl, onClose) {
+    if (!cardEl || typeof onClose !== 'function') return;
+    let sy = null;
+    let sx = null;
+    let dragging = false;
+    let dy = 0;
+
+    cardEl.addEventListener('touchstart', (e) => {
+      if (e.touches.length !== 1 || cardEl.scrollTop > 0) return;
+      if (e.target.closest('input, select, button, textarea, canvas, [data-swipe-ignore]')) return;
+      sy = e.touches[0].clientY;
+      sx = e.touches[0].clientX;
+      dy = 0;
+      dragging = false;
+    }, { passive: true });
+
+    cardEl.addEventListener('touchmove', (e) => {
+      if (sy === null || e.touches.length !== 1) return;
+      const curY = e.touches[0].clientY - sy;
+      const curX = e.touches[0].clientX - sx;
+      if (!dragging) {
+        if (curY > 10 && Math.abs(curY) > Math.abs(curX) * 1.3 && cardEl.scrollTop <= 0) {
+          dragging = true;
+          cardEl.style.transition = 'none';
+        } else if (Math.abs(curX) > 12 || curY < -6) {
+          sy = null;
+          return;
+        }
+      }
+      if (dragging && curY > 0) {
+        dy = curY;
+        cardEl.style.transform = `translateY(${Math.min(dy * 0.85, 220)}px)`;
+      }
+    }, { passive: true });
+
+    const finish = () => {
+      if (dragging) {
+        cardEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1.28, 0.36, 1)';
+        if (dy > 82) {
+          cardEl.style.transform = 'translateY(110%)';
+          setTimeout(onClose, 180);
+        } else {
+          cardEl.style.transform = '';
+        }
+      }
+      sy = null;
+      sx = null;
+      dragging = false;
+      dy = 0;
+    };
+    cardEl.addEventListener('touchend', finish, { passive: true });
+    cardEl.addEventListener('touchcancel', finish, { passive: true });
+  },
+
   async persist() {
     this.evaluated = evaluateBadges(this.state);
     this.refreshHeader();
@@ -130,6 +184,14 @@ const app = {
 
     const readyDot = document.getElementById('tb-ready-dot');
     if (readyDot) readyDot.classList.toggle('hidden', this.evaluated.stats.readyCount === 0);
+
+    const xpFill = document.getElementById('hdr-xp-fill');
+    if (xpFill) {
+      const rankPct = this.evaluated.rank.nextTitle
+        ? Math.max(6, Math.min(100, Math.round((this.evaluated.stats.claimedCount / (this.evaluated.stats.claimedCount + this.evaluated.rank.remaining)) * 100)))
+        : 100;
+      xpFill.style.width = `${rankPct}%`;
+    }
   },
 
   notifyNewReady(prevReadyIds) {
@@ -227,6 +289,8 @@ const app = {
     box.innerHTML = choices
       .map((c) => `<button class="btn-soft" type="button" data-ans="${c}">${c}</button>`)
       .join('');
+    const pgCard = modal.querySelector('.sheet-card');
+    if (pgCard) pgCard.style.transform = '';
     modal.classList.remove('hidden');
 
     const close = () => {
@@ -238,6 +302,7 @@ const app = {
     document.addEventListener('keydown', onKey);
     modal.onclick = (e) => { if (e.target === modal) close(); };
     document.getElementById('pg-close').onclick = close;
+    app.enableSwipeDismiss(pgCard, close);
     box.querySelectorAll('[data-ans]').forEach((btn) => {
       btn.onclick = () => {
         if (Number(btn.dataset.ans) === right) {
@@ -274,11 +339,16 @@ function switchTab(tabId) {
     app.cleanupCurrent = null;
   }
   app.activeTab = tabId;
+  const frame = document.getElementById('device-frame');
+  if (frame) frame.dataset.tab = tabId;
   document.querySelectorAll('.tb-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.nav === tabId);
   });
   const root = document.getElementById('tab-root');
   root.scrollTop = 0;
+  root.classList.remove('tab-enter');
+  void root.offsetWidth;
+  root.classList.add('tab-enter');
 
   if (tabId === 'camera') app.cleanupCurrent = mountCameraTab(root, app);
   else if (tabId === 'tools') app.cleanupCurrent = mountToolsTab(root, app);
@@ -299,6 +369,8 @@ function openParentSettings() {
   provIn.value = app.state.aiSettings.provider || 'gemini';
   keyIn.value = app.state.aiSettings.apiKey || '';
   modIn.value = app.state.aiSettings.model || '';
+  const psCard = modal.querySelector('.sheet-card');
+  if (psCard) psCard.style.transform = '';
   modal.classList.remove('hidden');
 
   const close = () => {
@@ -311,6 +383,7 @@ function openParentSettings() {
   modal.onclick = (e) => { if (e.target === modal) close(); };
 
   document.getElementById('ps-close').onclick = close;
+  app.enableSwipeDismiss(psCard, close);
   document.getElementById('ps-save').onclick = async () => {
     app.state.profile.childName = nameIn.value.trim().slice(0, 40);
     app.state.aiSettings = {

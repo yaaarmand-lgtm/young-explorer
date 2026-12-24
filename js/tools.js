@@ -68,7 +68,17 @@ export function mountToolsTab(container, app) {
         <div class="watch-dial">
           <canvas id="seismo-canvas" width="600" height="210"></canvas>
         </div>
-        <div class="tool-metric" id="seismo-label">Тихо как мышка · Рекорд: ${Math.round(seismo.peak * 100)}</div>
+        <div class="animal-scale" id="animal-scale" aria-hidden="true">
+          <span data-lvl="0">Мышка</span>
+          <span data-lvl="1">Котёнок</span>
+          <span data-lvl="2">Тигр</span>
+          <span data-lvl="3">Динозавр</span>
+          <span data-lvl="4">Мамонт</span>
+        </div>
+        <div class="tool-metric-row">
+          <div class="tool-metric" id="seismo-label">Тихо как мышка · Рекорд: ${Math.round(seismo.peak * 100)}</div>
+          <button class="mini-reset-btn" type="button" id="seismo-reset" title="Сбросить рекорд" aria-label="Сбросить рекорд" ${seismo.peak > 0 ? '' : 'hidden'}>${iconSvg('refresh', { size: 13 })}</button>
+        </div>
         <div class="photo-actions-row">
           <button class="btn-main" type="button" id="seismo-start">${iconSvg('activity', { size: 18 })} Датчик</button>
           <button class="btn-gold" type="button" id="seismo-stomp">${iconSvg('flame', { size: 18 })} Топнуть</button>
@@ -78,6 +88,15 @@ export function mountToolsTab(container, app) {
     const canvas = body.querySelector('#seismo-canvas');
     const ctx = canvas.getContext('2d');
     const label = body.querySelector('#seismo-label');
+    const resetBtn = body.querySelector('#seismo-reset');
+    const scaleEls = [...body.querySelectorAll('#animal-scale span')];
+
+    resetBtn?.addEventListener('click', () => {
+      seismo.peak = 0;
+      seismo.history.fill(0);
+      resetBtn.hidden = true;
+      render();
+    });
 
     body.querySelector('#t-say').addEventListener('click', (e) =>
       speak('Сейсмограф ловит дрожь земли! Положи телефон на стол, включи датчик и осторожно топни.', { clipId: 'tool_seismo', triggerEl: e.currentTarget })
@@ -99,6 +118,7 @@ export function mountToolsTab(container, app) {
           app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 14, ['#FFD985', '#7CF2CA', '#FFFFFF']);
         }
       }
+      if (resetBtn && resetBtn.hidden && seismo.peak > 0) resetBtn.hidden = false;
       app.recordTool('seismoDone', Math.round(seismo.peak * 100));
     });
     body.querySelector('#seismo-start').addEventListener('click', async () => {
@@ -147,7 +167,11 @@ export function mountToolsTab(container, app) {
       });
       ctx.stroke();
       const cur = seismo.history[seismo.history.length - 1];
-      label.textContent = `${cur > 0.65 ? 'Топот мамонта!' : cur > 0.3 ? 'Шаг динозавра!' : 'Тихо как мышка'} · Рекорд: ${Math.round(seismo.peak * 100)}`;
+      const lvl = cur > 0.72 ? 4 : cur > 0.48 ? 3 : cur > 0.28 ? 2 : cur > 0.12 ? 1 : 0;
+      scaleEls.forEach((el, idx) => el.classList.toggle('lit', idx === lvl));
+      const names = ['Тихо как мышка', 'Топот котёнка', 'Шаг тигра!', 'Шаг динозавра!', 'Топот мамонта!'];
+      label.textContent = `${names[lvl]} · Рекорд: ${Math.round(seismo.peak * 100)}`;
+      if (resetBtn && resetBtn.hidden && seismo.peak > 0) resetBtn.hidden = false;
       rafId = requestAnimationFrame(loop);
     };
     loop();
@@ -161,7 +185,8 @@ export function mountToolsTab(container, app) {
           <button class="voice-fab" type="button" id="t-say" aria-label="Послушать">${iconSvg('volumeOn', { size: 18 })}</button>
         </div>
         <p class="tool-sub">Крути циферблат пальцем или включи датчик телефона, чтобы узнать, где пингвины и белые медведи!</p>
-        <div class="watch-dial">
+        <div class="watch-dial compass-dial">
+          <div class="compass-readout" id="compass-deg">0° · С</div>
           <canvas id="compass-canvas" width="320" height="320"></canvas>
         </div>
         <div class="tool-metric" id="compass-hint">Север · Там живут белые медведи</div>
@@ -171,6 +196,7 @@ export function mountToolsTab(container, app) {
     const canvas = body.querySelector('#compass-canvas');
     const ctx = canvas.getContext('2d');
     const hint = body.querySelector('#compass-hint');
+    const degEl = body.querySelector('#compass-deg');
 
     function draw() {
       ctx.clearRect(0, 0, 320, 320);
@@ -206,6 +232,9 @@ export function mountToolsTab(container, app) {
       ctx.restore();
 
       const h = ((compass.heading % 360) + 360) % 360;
+      const deg = Math.round(h);
+      const dir = (h < 45 || h >= 315) ? 'С' : h < 135 ? 'В' : h < 225 ? 'Ю' : 'З';
+      if (degEl) degEl.textContent = `${deg}° · ${dir}`;
       if (h < 45 || h >= 315) hint.textContent = 'Север · Там живут белые медведи';
       else if (h < 135) hint.textContent = 'Восток · Оттуда встаёт Солнце';
       else if (h < 225) hint.textContent = 'Юг · Далеко там Антарктида и пингвины';
@@ -313,6 +342,14 @@ export function mountToolsTab(container, app) {
       ctx.fill();
       if (hourglass.running && ratio > 0) {
         ctx.fillRect(108.5, 126, 3, 100);
+        // Мерцающие падающие песчинки
+        const ph = (hourglass.left * 37) % 100;
+        ctx.fillStyle = '#FFE8A3';
+        for (let i = 0; i < 4; i++) {
+          const gy = 132 + ((ph + i * 24) % 86);
+          const gx = 109 + Math.sin(i * 2.1 + hourglass.left) * 2.2;
+          ctx.beginPath(); ctx.arc(gx, gy, 1.8, 0, Math.PI * 2); ctx.fill();
+        }
       }
       ctx.restore();
 

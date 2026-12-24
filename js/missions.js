@@ -148,6 +148,7 @@ export function mountMissionsTab(container, app) {
         });
       });
       const card = modal.querySelector('.sheet-card');
+      app.enableSwipeDismiss?.(card, close);
       card.addEventListener('touchstart', (e) => {
         if (e.touches.length !== 1) return;
         touchStartX = e.touches[0].clientX;
