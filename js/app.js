@@ -3,8 +3,8 @@
  */
 
 import { evaluateBadges, escapeHtml } from './logic.js';
-import { loadAppState, saveAppState, resetAppState } from './storage.js';
-import { setMuted, getMuted, playSparkle, speak, stopSpeaking } from './sound.js';
+import { loadAppState, saveAppState, resetAppState, flushAppState, guestSession } from './storage.js';
+import { setMuted, getMuted, playSparkle, speak, stopSpeaking, stopEffects } from './sound.js';
 import { iconSvg } from './icons.js';
 import { mountCameraTab, resetCameraState } from './camera.js';
 import { mountToolsTab } from './tools.js';
@@ -67,18 +67,20 @@ function tickFx() {
 }
 
 function showToast(title, text, iconName = 'sparkles', { onClick = null } = {}) {
+  if (app.closing) return;
   const host = document.getElementById('toast-host');
   host.innerHTML = '';
   const el = document.createElement('div');
   el.className = 'toast';
   el.innerHTML = `<div style="color:#FFE099;">${iconSvg(iconName, { size: 20 })}</div><div><strong>${escapeHtml(title)}</strong><span>${escapeHtml(text)}</span></div>`;
   if (typeof onClick === 'function') {
+    el.setAttribute('role','button');
+    el.tabIndex = 0;
+    el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); } });
     el.addEventListener('click', () => {
       el.remove();
       onClick();
     });
-  } else {
-    el.addEventListener('click', () => el.remove());
   }
   host.appendChild(el);
   setTimeout(() => { if (el.parentNode) el.remove(); }, 2800);
@@ -102,7 +104,58 @@ const NAV_ITEMS = [
   { id: 'album', label: 'Нашивки', icon: 'award' },
 ];
 
+let sheet = null;
+const frameEl = document.getElementById('device-frame');
+const focusable = 'button:not([disabled]),input:not([disabled]),[tabindex="0"]';
+
+function returnTo(element) {
+  if (!element) return;
+  const data = element.getAttributeNames().find(name => name.startsWith('data-'));
+  const id = element.id;
+  const selector = id ? '#' + CSS.escape(id) : data ? '[' + data + '="' + CSS.escape(element.getAttribute(data)) + '"]' : null;
+  queueMicrotask(() => {
+    if (sheet || app.closing || !selector) return;
+    document.querySelector(selector)?.focus({ preventScroll: true });
+  });
+}
+
+function enterSheet(card, dismiss) {
+  const modal = card.closest('.sheet-backdrop');
+  if (sheet?.modal !== modal) {
+    sheet = { modal, dismiss, source: document.activeElement };
+    modal.setAttribute('role','dialog');
+    modal.setAttribute('aria-modal','true');
+    const title = card.querySelector('h2');
+    if (title && !modal.hasAttribute('aria-label')) modal.setAttribute('aria-label', title.textContent);
+    frameEl.inert = true;
+    document.getElementById('toast-host').inert = true;
+  }
+  card.querySelector('.sheet-close')?.focus({ preventScroll: true });
+}
+
+function leaveSheet(modal) {
+  if (sheet?.modal !== modal) return;
+  const source = sheet.source;
+  sheet = null;
+  frameEl.inert = app.closing;
+  document.getElementById('toast-host').inert = false;
+  returnTo(source);
+}
+
+document.addEventListener('keydown', e => {
+  if (!sheet || e.key !== 'Tab') return;
+  const choices = [...sheet.modal.querySelectorAll(focusable)].filter(el => el.getClientRects().length);
+  if (!choices.length) return;
+  const first = choices[0], last = choices[choices.length-1];
+  if (!sheet.modal.contains(document.activeElement) || document.activeElement === (e.shiftKey ? first : last)) {
+    e.preventDefault();
+    (e.shiftKey ? last : first).focus();
+  }
+}, true);
+
 const app = {
+  closing: false,
+  leaveSheet,
   state: null,
   evaluated: null,
   activeTab: 'camera',
@@ -112,6 +165,11 @@ const app = {
 
   enableSwipeDismiss(cardEl, onClose) {
     if (!cardEl || typeof onClose !== 'function') return;
+    enterSheet(cardEl, onClose);
+    // Persistent parent sheets are reused. Only one gesture handler per card.
+    cardEl._abortSwipe?.abort();
+    cardEl._abortSwipe = new AbortController();
+    const opts = { passive:true, signal:cardEl._abortSwipe.signal };
     let sy = null;
     let sx = null;
     let dragging = false;
@@ -124,7 +182,7 @@ const app = {
       sx = e.touches[0].clientX;
       dy = 0;
       dragging = false;
-    }, { passive: true });
+    }, opts);
 
     cardEl.addEventListener('touchmove', (e) => {
       if (sy === null || e.touches.length !== 1) return;
@@ -143,14 +201,14 @@ const app = {
         dy = curY;
         cardEl.style.transform = `translateY(${Math.min(dy * 0.85, 220)}px)`;
       }
-    }, { passive: true });
+    }, opts);
 
     const finish = () => {
       if (dragging) {
         cardEl.style.transition = 'transform 0.24s cubic-bezier(0.22, 1.28, 0.36, 1)';
         if (dy > 82) {
           cardEl.style.transform = 'translateY(110%)';
-          setTimeout(onClose, 180);
+          setTimeout(() => { if (!opts.signal.aborted && cardEl.isConnected && !cardEl.closest('.hidden')) onClose(); }, 180);
         } else {
           cardEl.style.transform = '';
         }
@@ -160,14 +218,17 @@ const app = {
       dragging = false;
       dy = 0;
     };
-    cardEl.addEventListener('touchend', finish, { passive: true });
-    cardEl.addEventListener('touchcancel', finish, { passive: true });
+    cardEl.addEventListener('touchend', finish, opts);
+    cardEl.addEventListener('touchcancel', () => { dy = 0; finish(); }, opts);
   },
 
   async persist() {
+    if (this.closing) return false;
     this.evaluated = evaluateBadges(this.state);
     this.refreshHeader();
-    await saveAppState(this.state);
+    const saved = await saveAppState(this.state);
+    if (saved === false) showToast('Не удалось сохранить', 'Данные останутся только до закрытия окна.', 'shield');
+    return saved;
   },
 
   refreshHeader() {
@@ -195,6 +256,7 @@ const app = {
   },
 
   notifyNewReady(prevReadyIds) {
+    if (this.closing) return;
     const newlyReady = this.evaluated.badges.filter((b) => b.readyToClaim && !prevReadyIds.has(b.id));
     if (newlyReady.length === 1) {
       showToast('Новая нашивка ждёт!', `Нажми, чтобы открыть «${newlyReady[0].title}»`, 'award', {
@@ -229,14 +291,14 @@ const app = {
     if (key === 'compassDone' && !this.state.counters.compassDone) {
       this.state.counters.compassDone = 1; changed = true;
     }
-    if (changed) this.persist().then(() => this.notifyNewReady(prev));
+    if (changed) this.persist().then(saved => saved && this.notifyNewReady(prev));
   },
 
   recordStoryListened(storyId) {
     const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
     if (!this.state.counters.storiesListened.includes(storyId)) {
       this.state.counters.storiesListened.push(storyId);
-      this.persist().then(() => this.notifyNewReady(prev));
+      this.persist().then(saved => saved && this.notifyNewReady(prev));
     }
   },
 
@@ -247,14 +309,14 @@ const app = {
       doneAt: new Date().toISOString(),
       ...extra,
     };
-    this.persist().then(() => this.notifyNewReady(prev));
+    this.persist().then(saved => saved && this.notifyNewReady(prev));
   },
 
   addPhoto(photo) {
     const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
     this.state.photos.push(photo);
     if (this.state.photos.length > 40) this.state.photos.shift();
-    this.persist().then(() => this.notifyNewReady(prev));
+    this.persist().then(saved => saved && this.notifyNewReady(prev));
   },
 
   deletePhoto(photoId) {
@@ -266,7 +328,7 @@ const app = {
     const prev = new Set(this.evaluated.badges.filter((b) => b.readyToClaim).map((b) => b.id));
     if (!this.state.claimedBadges.includes(badgeId)) {
       this.state.claimedBadges.push(badgeId);
-      this.persist().then(() => this.notifyNewReady(prev));
+      this.persist().then(saved => saved && this.notifyNewReady(prev));
     }
   },
 
@@ -294,6 +356,7 @@ const app = {
     modal.classList.remove('hidden');
 
     const close = () => {
+      leaveSheet(modal);
       modal.classList.add('hidden');
       document.removeEventListener('keydown', onKey);
       modal.onclick = null;
@@ -306,8 +369,10 @@ const app = {
     box.querySelectorAll('[data-ans]').forEach((btn) => {
       btn.onclick = () => {
         if (Number(btn.dataset.ans) === right) {
+          const opener = sheet?.source;
           close();
           onSuccess();
+          if (sheet && opener) sheet.source = opener;
         } else {
           showToast('Неверно', 'Попросите взрослого помочь.', 'shield');
           close();
@@ -329,11 +394,23 @@ function renderTabBar() {
   ).join('');
   bar.querySelectorAll('.tb-btn').forEach((btn) => {
     btn.addEventListener('click', () => switchTab(btn.dataset.nav));
+    btn.addEventListener('keydown', e => {
+      const keys = ['ArrowLeft','ArrowRight','Home','End'];
+      if (!keys.includes(e.key)) return;
+      e.preventDefault();
+      const items = [...bar.querySelectorAll('.tb-btn')];
+      const index = e.key==='Home' ? 0 : e.key==='End' ? items.length-1 :
+        (items.indexOf(btn) + (e.key==='ArrowRight' ? 1 : -1) + items.length) % items.length;
+      items[index].focus();
+      items[index].click();
+    });
   });
 }
 
 function switchTab(tabId) {
+  if (app.closing) return;
   stopSpeaking();
+  stopEffects();
   if (typeof app.cleanupCurrent === 'function') {
     app.cleanupCurrent();
     app.cleanupCurrent = null;
@@ -343,6 +420,8 @@ function switchTab(tabId) {
   if (frame) frame.dataset.tab = tabId;
   document.querySelectorAll('.tb-btn').forEach((b) => {
     b.classList.toggle('active', b.dataset.nav === tabId);
+    if (b.dataset.nav === tabId) b.setAttribute('aria-current', 'page');
+    else b.removeAttribute('aria-current');
   });
   const root = document.getElementById('tab-root');
   root.scrollTop = 0;
@@ -361,19 +440,13 @@ function openParentSettings() {
   const modal = document.getElementById('parent-settings-modal');
   document.getElementById('ps-close').innerHTML = iconSvg('close', { size: 18 });
   const nameIn = document.getElementById('ps-name');
-  const provIn = document.getElementById('ps-ai-provider');
-  const keyIn = document.getElementById('ps-ai-key');
-  const modIn = document.getElementById('ps-ai-model');
-
   nameIn.value = app.state.profile.childName || '';
-  provIn.value = app.state.aiSettings.provider || 'gemini';
-  keyIn.value = app.state.aiSettings.apiKey || '';
-  modIn.value = app.state.aiSettings.model || '';
   const psCard = modal.querySelector('.sheet-card');
   if (psCard) psCard.style.transform = '';
   modal.classList.remove('hidden');
 
   const close = () => {
+    leaveSheet(modal);
     modal.classList.add('hidden');
     document.removeEventListener('keydown', onKey);
     modal.onclick = null;
@@ -384,21 +457,28 @@ function openParentSettings() {
 
   document.getElementById('ps-close').onclick = close;
   app.enableSwipeDismiss(psCard, close);
-  document.getElementById('ps-save').onclick = async () => {
+  document.getElementById('ps-form').onsubmit = async (e) => {
+    e.preventDefault();
     app.state.profile.childName = nameIn.value.trim().slice(0, 40);
-    app.state.aiSettings = {
-      provider: provIn.value,
-      apiKey: keyIn.value.trim(),
-      model: modIn.value.trim(),
-    };
-    await app.persist();
+    const saved = await app.persist();
     close();
-    showToast('Сохранено', app.state.aiSettings.apiKey ? 'Бесплатный ИИ подключён.' : 'Работает офлайн-режим.', 'check');
+    if (saved) showToast('Сохранено', 'Имя появится на дипломе.', 'check');
     switchTab(app.activeTab);
   };
   document.getElementById('ps-reset').onclick = async () => {
-    if (!confirm('Точно очистить все фото, опыты и нашивки на этом устройстве?')) return;
-    app.state = await resetAppState();
+    if (!confirm(guestSession ? 'Очистить только этот гостевой показ?' : 'Точно очистить все фото, опыты и нашивки на этом устройстве?')) return;
+    if (modal.inert || app.closing) return;
+    modal.inert = true;
+    const fresh = await resetAppState();
+    modal.inert = false;
+    if (fresh === null) return;
+    if (!fresh) {
+      close();
+      showToast('Не удалось очистить данные', 'Прежние находки сохранены.', 'shield');
+      return;
+    }
+    app.state = fresh;
+    setMuted(fresh.muted);
     app.evaluated = evaluateBadges(app.state);
     resetCameraState();
     app.refreshHeader();
@@ -409,7 +489,22 @@ function openParentSettings() {
 }
 
 async function init() {
-  app.state = await loadAppState();
+  document.addEventListener('explorer-audio-error', () =>
+    showToast('Не удалось включить запись', 'Попробуй ещё раз.', 'volumeOff'));
+  app.state = await loadAppState(latest => {
+    // All pending changes in this window were made against the old state.
+    // In particular they must never resurrect photos after a family reset.
+    if (app.closing) return;
+    sheet?.dismiss();
+    app.state = latest;
+    setMuted(latest.muted);
+    app.evaluated = evaluateBadges(latest);
+    resetCameraState();
+    app.refreshHeader();
+    switchTab(app.activeTab);
+    showToast('Данные обновились в другом окне', 'Мы открыли свежую запись. Повтори последнее действие.', 'refresh');
+  });
+  if (app.closing) return;
   setMuted(app.state.muted);
   app.evaluated = evaluateBadges(app.state);
   renderTabBar();
@@ -426,8 +521,11 @@ async function init() {
     app.withParentGate(openParentSettings);
   });
 
-  document.getElementById('btn-expand')?.addEventListener('click', () => {
-    document.getElementById('device-frame').classList.toggle('expanded');
+  document.getElementById('btn-expand')?.addEventListener('click', ({currentTarget}) => {
+    const wide = frameEl.classList.toggle('expanded');
+    currentTarget.title = wide ? 'Вернуть обычную ширину' : 'На всю ширину';
+    currentTarget.setAttribute('aria-label',currentTarget.title);
+    currentTarget.setAttribute('aria-pressed',String(wide));
   });
 
   const avatarBtn = document.getElementById('hdr-avatar');
@@ -444,7 +542,7 @@ async function init() {
     speak(line.text, { clipId: line.id, triggerEl: avatarBtn });
   });
 
-  if ('serviceWorker' in navigator) {
+  if (!guestSession && ['http:', 'https:'].includes(location.protocol) && location.pathname.startsWith('/young-explorer/') && 'serviceWorker' in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);
     let reloaded = false;
     navigator.serviceWorker.addEventListener('controllerchange', () => {
@@ -453,10 +551,14 @@ async function init() {
         window.location.reload();
       }
     });
-    navigator.serviceWorker.register('./sw.js').then((reg) => reg.update().catch(() => {})).catch(() => {});
+    navigator.serviceWorker.register('./sw.js', { scope:'/young-explorer/', updateViaCache:'none' }).then((reg) => reg.update().catch(() => {})).catch(() => {});
   }
 
-  maybeShowIosInstallBanner();
+  if (guestSession) {
+    document.querySelector('#parent-settings-modal .ps-note').textContent = 'Гостевой режим. Имя, фото и находки доступны только до закрытия окна.';
+    document.getElementById('ps-reset').textContent = 'Сбросить показ';
+  }
+  if (!guestSession && location.protocol === 'https:' && !new URLSearchParams(location.search).has('atlas') && window === window.top) maybeShowIosInstallBanner();
   switchTab('camera');
 }
 
@@ -472,7 +574,7 @@ function maybeShowIosInstallBanner() {
     banner.innerHTML = `
       <div class="ios-install-text">
         <strong>Поставь на экран «Домой»</strong>
-        <span>Нажми «Поделиться» ${iconSvg('share', { size: 13 })} → «На экран «Домой»»</span>
+        <span>Нажми «Поделиться» ${iconSvg('share', { size: 13 })} → «На экран Домой»</span>
       </div>
       <button class="ios-install-close" type="button" aria-label="Скрыть">${iconSvg('close', { size: 15 })}</button>
     `;
@@ -486,5 +588,50 @@ function maybeShowIosInstallBanner() {
     // игнорируем
   }
 }
+
+// The host calls this before closing its web view. Merely looking around
+// or closing the window must not create an empty profile.
+let finishAttempt = 0;
+
+// The user may choose to stay while a slow write is still in flight.
+// A late result must not close or remount a second session.
+window.atlasCancelFinish = () => {
+  if (!app.closing) return;
+  finishAttempt++;
+  app.closing = false;
+  frameEl.inert = false;
+  switchTab(app.activeTab);
+};
+
+window.atlasFinish = async () => {
+  if (app.closing) return false;
+  const attempt = ++finishAttempt;
+  app.closing = true;
+  let timeout;
+  try {
+    sheet?.dismiss();
+    frameEl.inert = true;
+    const cleanup = app.cleanupCurrent;
+    app.cleanupCurrent = null;
+    cleanup?.();
+    stopSpeaking();
+    stopEffects();
+    const saved = await Promise.race([
+      flushAppState(),
+      new Promise(resolve => { timeout = setTimeout(() => resolve(false), 7000); })
+    ]);
+    if (attempt !== finishAttempt) return false;
+    if (saved) return true;
+  } catch {
+    // The host offers a choice. Restore the UI before it can cancel closing.
+  } finally {
+    clearTimeout(timeout);
+  }
+  if (attempt === finishAttempt) {
+    window.atlasCancelFinish();
+    showToast('Пока не удалось сохранить', 'Попробуйте ещё раз перед выходом.', 'shield');
+  }
+  return false;
+};
 
 init();

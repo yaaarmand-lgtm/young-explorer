@@ -1,9 +1,9 @@
 /**
  * Чистая бизнес-логика PWA «Юный исследователь» (без DOM — тестируется в Node.js).
- * Палитра природы, оценка нашивок, локальный разбор фото и адаптер бесплатного ИИ.
+ * Палитра природы, оценка нашивок, локальный разбор фото.
  */
 
-import { BADGES, RANKS, EPOCHS, CAMERA_MODES } from './data.js';
+import { BADGES, RANKS, EPOCHS } from './data.js';
 
 function rgbToHsl(r, g, b) {
   const rn = r / 255;
@@ -175,7 +175,7 @@ export function extractPaletteFromPixels(rgbaData, width, height, count = 4) {
 }
 
 /**
- * Оценка всех 16 нашивок, готовых к «выдавливанию пальцем», и текущего звания.
+ * Оценка всех 12 нашивок, готовых к «выдавливанию пальцем», и текущего звания.
  */
 export function evaluateBadges(appState) {
   const modesUsed = new Set(appState?.counters?.modesUsed || []);
@@ -295,139 +295,4 @@ export function buildLocalPhotoAnalysis(palette, mode, epochId) {
     return `Под этим местом глубоко внизу тянутся корни, камни, пещеры и горячая мантия! Если бы можно было спуститься вниз на лифте, что бы ты взял с собой?`;
   }
   return `Классная находка! Я заметил здесь такие цвета природы: ${topColors}. Попробуй найти рядом предмет такого же цвета и сравнить их на ощупь!`;
-}
-
-export function buildAiPrompt(mode, epochId) {
-  const modeInfo = CAMERA_MODES.find((m) => m.id === mode);
-  const epochInfo = EPOCHS.find((e) => e.id === epochId);
-  const focus =
-    mode === 'time_machine' && epochInfo
-      ? `Представь, как это же место выглядело в эпоху «${epochInfo.title}» (${epochInfo.when}).`
-      : mode === 'fossil'
-        ? 'Расскажи, как предмет на фото мог бы стать древней окаменелостью.'
-        : mode === 'biolum'
-          ? 'Представь, что это находка на дне океана в мире светящихся существ.'
-          : 'Определи, что видно на фотографии (растение, камень, предмет, небо, игрушка или пейзаж).';
-
-  return `Ты добрый учёный-рассказчик для ребёнка 6–7 лет. Ответь ТОЛЬКО по-русски, без списков и сложной терминологии, ровно в 3 коротких простых предложения:
-1) ${focus}
-2) Один удивительный факт, который легко представить.
-3) Одна маленькая безопасная просьба-исследование (например, потрогать, присмотреться к узору или послушать).
-Режим камеры: ${modeInfo ? modeInfo.fullTitle : 'Обычный'}.`;
-}
-
-/**
- * Адаптер для бесплатных Vision-моделей (Google AI Studio Gemini Flash или OpenRouter :free).
- * При отсутствии ключа или ошибке сети возвращает понятный русский текст и флаг fallback.
- */
-export async function askFreeVisionAi({
-  provider = 'gemini',
-  apiKey = '',
-  model = '',
-  imageBase64 = '',
-  mimeType = 'image/jpeg',
-  mode = 'palette',
-  epochId = 'dinosaurs',
-  palette = [],
-  fetchImpl = globalThis.fetch,
-}) {
-  const key = String(apiKey || '').trim();
-  if (!key) {
-    return {
-      ok: true,
-      source: 'local',
-      text: buildLocalPhotoAnalysis(palette, mode, epochId),
-    };
-  }
-
-  const prompt = buildAiPrompt(mode, epochId);
-  const cleanB64 = String(imageBase64).replace(/^data:image\/[a-zA-Z+]+;base64,/, '');
-
-  try {
-    if (provider === 'openrouter') {
-      const chosenModel = model || 'google/gemma-3-27b-it:free';
-      const resp = await fetchImpl('https://openrouter.ai/api/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${key}`,
-        },
-        body: JSON.stringify({
-          model: chosenModel,
-          max_tokens: 220,
-          messages: [
-            {
-              role: 'user',
-              content: [
-                { type: 'text', text: prompt },
-                {
-                  type: 'image_url',
-                  image_url: { url: `data:${mimeType};base64,${cleanB64}` },
-                },
-              ],
-            },
-          ],
-        }),
-      });
-      if (!resp.ok) {
-        return {
-          ok: false,
-          source: 'local',
-          error: `OpenRouter ответил ошибкой ${resp.status}. Показан офлайн-разбор.`,
-          text: buildLocalPhotoAnalysis(palette, mode, epochId),
-        };
-      }
-      const json = await resp.json();
-      const text = json?.choices?.[0]?.message?.content?.trim();
-      if (!text) throw new Error('Пустой ответ');
-      return { ok: true, source: 'openrouter', model: chosenModel, text };
-    }
-
-    // По умолчанию: Google AI Studio (бесплатный тариф Gemini Flash)
-    const chosenModel = model || 'gemini-2.5-flash';
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(chosenModel)}:generateContent?key=${encodeURIComponent(key)}`;
-    const resp = await fetchImpl(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        contents: [
-          {
-            parts: [
-              { text: prompt },
-              {
-                inlineData: {
-                  mimeType,
-                  data: cleanB64,
-                },
-              },
-            ],
-          },
-        ],
-        generationConfig: {
-          temperature: 0.7,
-          maxOutputTokens: 240,
-        },
-      }),
-    });
-    if (!resp.ok) {
-      return {
-        ok: false,
-        source: 'local',
-        error: `Gemini ответил ошибкой ${resp.status}. Проверьте бесплатный ключ или лимит. Показан офлайн-разбор.`,
-        text: buildLocalPhotoAnalysis(palette, mode, epochId),
-      };
-    }
-    const json = await resp.json();
-    const parts = json?.candidates?.[0]?.content?.parts || [];
-    const text = parts.map((p) => p.text || '').join(' ').trim();
-    if (!text) throw new Error('Пустой ответ');
-    return { ok: true, source: 'gemini', model: chosenModel, text };
-  } catch (err) {
-    return {
-      ok: false,
-      source: 'local',
-      error: `Нет связи с ИИ (${err?.message || 'ошибка сети'}). Показан офлайн-разбор.`,
-      text: buildLocalPhotoAnalysis(palette, mode, epochId),
-    };
-  }
 }

@@ -2,10 +2,12 @@
 <html lang="ru">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="referrer" content="no-referrer" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' atlas-explorer:; script-src 'self' atlas-explorer:; style-src 'self' atlas-explorer: 'unsafe-inline'; img-src 'self' atlas-explorer: data: blob:; media-src 'self' atlas-explorer: blob:; connect-src 'self' atlas-explorer:; object-src 'none'; base-uri 'none'; form-action 'none'" />
   <title>Юный исследователь</title>
   <meta name="description" content="Волшебная 3D-камера, карманные приборы, простые опыты, аудио-истории и нашивки для детей 6–7 лет." />
-  <meta name="theme-color" content="#F7F5EF" />
+  <meta name="theme-color" content="#102920" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -13,7 +15,10 @@
   <link rel="apple-touch-icon" href="./icons/icon-180.png" />
   <link rel="icon" type="image/png" href="./icons/icon-192.png" />
   <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="preload" href="./fonts/Nunito-Variable.ttf" as="font" type="font/ttf" crossorigin />
+  <link rel="preload" href="./fonts/SourceSerif4-Semibold.ttf" as="font" type="font/ttf" crossorigin />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./atlas.css" />
 </head>
 <body>
   <canvas id="fx-canvas" aria-hidden="true"></canvas>
@@ -23,7 +28,7 @@
     <header class="ios-header">
       <div class="header-left">
         <button class="hdr-avatar" type="button" id="hdr-avatar" aria-label="Сюрприз от помощника" title="Нажми для сюрприза!">
-          <img src="./art/mascot-fox.png" alt="Лисёнок" />
+          <img src="./art/mascot-fox.png" alt="Глобус и книга" />
         </button>
         <div class="hdr-meta">
           <div class="hdr-title" id="hdr-name">Юный исследователь</div>
@@ -34,7 +39,7 @@
       <div class="header-actions">
         <button class="hdr-btn" type="button" id="btn-mute" aria-label="Звук" title="Звук"></button>
         <button class="hdr-btn" type="button" id="btn-parent" aria-label="Для родителей" title="Для родителей"></button>
-        <button class="hdr-btn desktop-only" type="button" id="btn-expand" aria-label="Шире" title="На весь экран"></button>
+        <button class="hdr-btn desktop-only" type="button" id="btn-expand" aria-label="На всю ширину" title="На всю ширину" aria-pressed="false"></button>
       </div>
     </header>
 
@@ -62,33 +67,22 @@
     </div>
   </div>
 
-  <!-- Шторка настроек для родителей (включая бесплатный ИИ) -->
+  <!-- Шторка настроек для родителей -->
   <div class="sheet-backdrop hidden" id="parent-settings-modal" role="dialog" aria-modal="true" aria-label="Настройки родителя">
     <div class="sheet-card">
       <button class="sheet-close" type="button" id="ps-close" aria-label="Закрыть"></button>
       <h2 class="sheet-title">Настройки для родителей</h2>
-      <p class="ps-note">Все данные, фото и голосовые рапорты хранятся <strong>только на этом устройстве</strong> (IndexedDB). Никаких аккаунтов и серверов нет.</p>
+      <p class="ps-note">Фото, имя и находки хранятся <strong>только на этом устройстве</strong>. Снимки обрабатываются здесь же. Для перехода на сайт из раздела «Мир» потребуется помощь взрослого.</p>
 
-      <form id="ps-form" novalidate onsubmit="return false;">
+      <form id="ps-form" novalidate>
         <div class="ps-group">
           <label for="ps-name">Имя ребёнка (для диплома и удостоверения)</label>
           <input id="ps-name" type="text" maxlength="40" placeholder="Оставьте пустым, чтобы подписать от руки" />
         </div>
 
-        <div class="ps-group ps-ai-box">
-          <div class="ps-label">Бесплатный ИИ для фото (необязательно)</div>
-          <p class="ps-note" style="margin:2px 0 8px;">Без ключа всё работает 100% офлайн. При вводе бесплатного ключа <strong>Google AI Studio (Gemini 2.5 Flash)</strong> или <strong>OpenRouter (:free)</strong> кнопка «Узнать» в камере будет по-настоящему определять предметы и рассказывать историю вслух.</p>
-          <select id="ps-ai-provider">
-            <option value="gemini">Google AI Studio — gemini-2.5-flash (бесплатно)</option>
-            <option value="openrouter">OpenRouter — google/gemma-3-27b-it:free (бесплатно)</option>
-          </select>
-          <input id="ps-ai-key" type="password" placeholder="Вставьте бесплатный API-ключ" autocomplete="off" />
-          <input id="ps-ai-model" type="text" placeholder="Модель (необязательно)" />
-        </div>
-
         <div class="photo-actions-row" style="margin-top:16px;">
           <button class="btn-soft" type="button" id="ps-reset">Сбросить всё</button>
-          <button class="btn-main" type="button" id="ps-save">Сохранить</button>
+          <button class="btn-main" type="submit" id="ps-save">Сохранить</button>
         </div>
       </form>
     </div>

@@ -20,7 +20,7 @@ function compressImageFile(file, maxDim = 960, quality = 0.82) {
         c.getContext('2d').drawImage(img, 0, 0, w, h);
         resolve(c.toDataURL('image/jpeg', quality));
       };
-      img.onerror = () => resolve(r.result);
+      img.onerror = () => resolve(null);
       img.src = r.result;
     };
     r.onerror = () => resolve(null);
@@ -29,13 +29,19 @@ function compressImageFile(file, maxDim = 960, quality = 0.82) {
 }
 
 export function mountMissionsTab(container, app) {
+  let spinTimer = null;
+  let alive = true;
   let category = 'all';
   let dailyIndex = new Date().getDate() % EXPERIMENTS.length;
 
   function openExperimentStory(exp) {
+    clearTimeout(spinTimer);
+    spinTimer = null;
+    stopSpeaking();
     const th = document.getElementById('toast-host');
     if (th) th.innerHTML = '';
     let step = 0;
+    let lastStep = -1;
     const checkedItems = new Set();
     let touchStartX = null;
     let touchStartY = null;
@@ -47,6 +53,8 @@ export function mountMissionsTab(container, app) {
     modal.className = 'sheet-backdrop';
 
     function close() {
+      if (!modal.isConnected) return;
+      app.leaveSheet(modal);
       stopSpeaking();
       document.removeEventListener('keydown', onKey);
       modal.remove();
@@ -57,6 +65,8 @@ export function mountMissionsTab(container, app) {
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
 
     function renderSheet() {
+      if (step !== lastStep) stopSpeaking();
+      lastStep = step;
       const done = Boolean(app.state.completedExperiments[exp.id]);
       const photoObj = photoId ? app.state.photos.find((p) => p.id === photoId) : null;
 
@@ -144,7 +154,10 @@ export function mountMissionsTab(container, app) {
             if (checkedItems.size === exp.items.length) playSparkle();
             else playTick();
           }
-          renderSheet();
+          btn.classList.toggle('checked', checkedItems.has(idx));
+          btn.setAttribute('aria-pressed', String(checkedItems.has(idx)));
+          modal.querySelector('.story-badge').textContent =
+            'Шаг 1 из 4 · Собери предметы (' + checkedItems.size + '/' + exp.items.length + ')';
         });
       });
       const card = modal.querySelector('.sheet-card');
@@ -179,7 +192,12 @@ export function mountMissionsTab(container, app) {
         e.target.value = '';
         if (!file) return;
         const dataUrl = await compressImageFile(file);
-        if (!dataUrl) return;
+        if (!modal.isConnected || !alive || step !== 3) return;
+        if (!dataUrl) {
+          const label = modal.querySelector('.file-label span');
+          if (label) label.textContent = 'Не удалось прочитать фото. Выбери другое.';
+          return;
+        }
         const newId = 'exp_' + exp.id + '_' + Date.now();
         app.addPhoto({ id: newId, dataUrl, mode: 'experiment', title: exp.title, palette: [], aiNote: exp.secret, aiSource: 'local', aiClipId: `exp_${exp.id}_secret`, createdAt: new Date().toISOString() });
         photoId = newId;
@@ -261,18 +279,22 @@ export function mountMissionsTab(container, app) {
     `;
 
     container.querySelector('#daily-next').addEventListener('click', (e) => {
+      if (spinTimer) return;
+      stopSpeaking();
       const btn = e.currentTarget;
       btn.disabled = true;
       let ticks = 0;
       const spin = () => {
+        if (!alive) return;
         dailyIndex = (dailyIndex + 1 + Math.floor(Math.random() * 2)) % EXPERIMENTS.length;
         ticks++;
         playTick();
         if (ticks < 3) {
           render();
-          setTimeout(spin, 90);
+          spinTimer = setTimeout(spin, 90);
         } else {
           render();
+          spinTimer = null;
           const finalDaily = EXPERIMENTS[dailyIndex];
           playSparkle();
           const hero = container.querySelector('#daily-next');
@@ -289,7 +311,11 @@ export function mountMissionsTab(container, app) {
     container.querySelector('#daily-say').addEventListener('click', (e) => speak(daily.voicePrompt, { clipId: `exp_${daily.id}_prompt`, triggerEl: e.currentTarget }));
 
     container.querySelectorAll('[data-ecat]').forEach((btn) => {
-      btn.addEventListener('click', () => { category = btn.dataset.ecat; render(); });
+      btn.addEventListener('click', () => {
+        category = btn.dataset.ecat;
+        render();
+        container.querySelector('[data-ecat="' + category + '"]')?.focus({ preventScroll:true });
+      });
     });
     container.querySelectorAll('[data-open-exp]').forEach((btn) => {
       btn.addEventListener('click', () => {
@@ -300,4 +326,8 @@ export function mountMissionsTab(container, app) {
   }
 
   render();
+  return () => {
+    alive = false;
+    clearTimeout(spinTimer);
+  };
 }

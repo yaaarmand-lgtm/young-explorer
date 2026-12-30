@@ -1,5 +1,5 @@
 /**
- * Живая русская нейросетевая озвучка (локальные MP3 с fallback на speechSynthesis)
+ * Русская озвучка из 102 локальных MP3
  * и тёплый Web Audio синтезатор (без резких «компьютерных» писков).
  */
 
@@ -8,7 +8,7 @@ let isMuted = false;
 
 let voiceAudio = null;
 let activeCallbacks = null;
-let activeClipId = null;
+const effects = new Set();
 let activeTriggerEl = null;
 
 function setSpeakingTrigger(el) {
@@ -21,7 +21,10 @@ function setSpeakingTrigger(el) {
 
 if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) pauseSpeaking();
+    if (document.hidden) {
+      pauseSpeaking();
+      stopEffects();
+    }
   });
 }
 
@@ -38,7 +41,11 @@ function ensureVoiceAudio() {
 
 export function setMuted(m) {
   isMuted = Boolean(m);
-  if (isMuted) stopSpeaking();
+  if (isMuted) {
+    stopEffects();
+    if (activeCallbacks?.onPlayState) pauseSpeaking();
+    else stopSpeaking();
+  }
 }
 
 export function getMuted() {
@@ -53,8 +60,16 @@ export function isVoicePaused() {
   return Boolean(voiceAudio && voiceAudio.paused && !voiceAudio.ended && voiceAudio.currentTime > 0 && voiceAudio.currentSrc);
 }
 
+export function stopEffects() {
+  for (const voice of effects) {
+    voice.gain.disconnect();
+    try { voice.osc.stop(); } catch {}
+  }
+  effects.clear();
+}
+
 function getCtx() {
-  if (isMuted) return null;
+  if (isMuted || document.hidden) return null;
   if (!audioCtx) {
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (Ctx) audioCtx = new Ctx();
@@ -81,6 +96,9 @@ function tone({ freq = 440, freqEnd = null, dur = 0.22, type = 'sine', gainPeak 
   gain.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   osc.connect(gain);
   gain.connect(ctx.destination);
+  const voice = {osc, gain};
+  effects.add(voice);
+  osc.onended = () => effects.delete(voice);
   osc.start(t);
   osc.stop(t + dur + 0.03);
 }
@@ -158,200 +176,105 @@ export function playModeFx(mode) {
   }
 }
 
-function speakSynthesis(text, { onEnd, onPlayState } = {}) {
-  if (isMuted || !text || typeof window === 'undefined' || !('speechSynthesis' in window)) {
-    if (onPlayState) onPlayState('idle');
-    if (onEnd) onEnd();
-    return false;
-  }
-  try {
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(String(text));
-    utter.lang = 'ru-RU';
-    utter.rate = 0.99;
-    utter.pitch = 1.1;
-    const voices = window.speechSynthesis.getVoices() || [];
-    const ruVoice =
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('ru') && /enhanced|premium|katya|milena|svetlana|irina|siri/i.test(v.name)) ||
-      voices.find((v) => v.lang && v.lang.toLowerCase().startsWith('ru'));
-    if (ruVoice) utter.voice = ruVoice;
-    utter.onstart = () => { if (onPlayState) onPlayState('playing'); };
-    utter.onend = () => {
-      if (onPlayState) onPlayState('ended');
-      if (onEnd) onEnd();
-    };
-    utter.onerror = () => {
-      if (onPlayState) onPlayState('idle');
-      if (onEnd) onEnd();
-    };
-    window.speechSynthesis.speak(utter);
-    return true;
-  } catch {
-    if (onPlayState) onPlayState('idle');
-    if (onEnd) onEnd();
-    return false;
-  }
-}
-
+// Never submit a photo description to a system speech provider. Every spoken
+// line in the embedded edition has its own local recording.
 export function stopSpeaking() {
+  const previous = activeCallbacks;
   activeCallbacks = null;
-  activeClipId = null;
-  if (activeTriggerEl) {
-    activeTriggerEl.classList.remove('is-speaking');
-    activeTriggerEl = null;
-  }
+  setSpeakingTrigger(null);
   if (voiceAudio) {
-    try {
-      voiceAudio.ontimeupdate = null;
-      voiceAudio.onended = null;
-      voiceAudio.onerror = null;
-      voiceAudio.onplay = null;
-      voiceAudio.onpause = null;
-      voiceAudio.pause();
-      voiceAudio.currentTime = 0;
-      voiceAudio.removeAttribute('src');
-    } catch {
-      // игнорируем
-    }
+    voiceAudio.ontimeupdate = voiceAudio.onended = voiceAudio.onerror = null;
+    voiceAudio.onplaying = voiceAudio.onpause = null;
+    voiceAudio.pause();
+    voiceAudio.removeAttribute('src');
+    voiceAudio.load();
   }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-    } catch {
-      // игнорируем
-    }
-  }
+  previous?.onPlayState?.('idle');
 }
 
 export function pauseSpeaking() {
-  if (voiceAudio && !voiceAudio.paused && voiceAudio.currentSrc) {
-    try { voiceAudio.pause(); } catch {}
-    if (activeCallbacks?.onPlayState) activeCallbacks.onPlayState('paused');
+  if (!voiceAudio || !activeCallbacks || voiceAudio.ended) return false;
+  voiceAudio.pause();
+  activeCallbacks.onPlayState?.('paused');
+  return true;
+}
+
+function launch(audio, session) {
+  const fail = err => {
+    if (session !== activeCallbacks || (err?.name === 'AbortError' && audio.paused)) return;
+    stopSpeaking();
+    document.dispatchEvent(new Event('explorer-audio-error'));
+  };
+  try {
+    audio.play()?.catch(fail);
     return true;
+  } catch (error) {
+    fail(error);
+    return false;
   }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.pause();
-      if (activeCallbacks?.onPlayState) activeCallbacks.onPlayState('paused');
-      return true;
-    } catch {}
-  }
-  return false;
 }
 
 export function resumeSpeaking() {
-  if (isMuted) return false;
-  if (voiceAudio && voiceAudio.paused && voiceAudio.currentSrc && !voiceAudio.ended) {
-    voiceAudio.play().then(() => {
-      if (activeCallbacks?.onPlayState) activeCallbacks.onPlayState('playing');
-    }).catch(() => {});
-    return true;
-  }
-  if (typeof window !== 'undefined' && 'speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.resume();
-      if (activeCallbacks?.onPlayState) activeCallbacks.onPlayState('playing');
-      return true;
-    } catch {}
-  }
-  return false;
+  if (isMuted || !activeCallbacks || !voiceAudio?.paused || voiceAudio.ended) return false;
+  return launch(voiceAudio, activeCallbacks);
 }
 
 export function seekSpeaking(ratio) {
-  if (!voiceAudio || !voiceAudio.currentSrc || !Number.isFinite(voiceAudio.duration) || voiceAudio.duration <= 0) {
-    return false;
-  }
+  if (!activeCallbacks?.onProgress || !voiceAudio || !Number.isFinite(voiceAudio.duration) || voiceAudio.duration <= 0) return false;
   const clamped = Math.max(0, Math.min(1, Number(ratio) || 0));
   try {
     voiceAudio.currentTime = voiceAudio.duration * clamped;
-    if (activeCallbacks?.onProgress) {
-      activeCallbacks.onProgress(clamped * 100, voiceAudio.currentTime, voiceAudio.duration);
-    }
+    activeCallbacks.onProgress?.(clamped * 100, voiceAudio.currentTime, voiceAudio.duration);
     return true;
   } catch {
     return false;
   }
 }
 
-export function speak(text, { clipId = null, onEnd = null, onProgress = null, onPlayState = null, triggerEl = null } = {}) {
-  if (isMuted) {
-    if (onPlayState) onPlayState('idle');
-    if (onEnd) onEnd();
+export function speak(_text, {clipId, onEnd, onProgress, onPlayState, triggerEl} = {}) {
+  if (isMuted || document.hidden || !clipId || !/^[a-z0-9_-]+$/i.test(clipId)) {
+    onPlayState?.('idle');
     return false;
   }
-
-  // Повторный тап по уже говорящей кнопке останавливает озвучку
-  if (triggerEl && triggerEl === activeTriggerEl && (isVoicePlaying() || (typeof window !== 'undefined' && window.speechSynthesis?.speaking))) {
+  if (triggerEl && triggerEl === activeTriggerEl && activeCallbacks?.clipId === clipId && isVoicePlaying()) {
     stopSpeaking();
     return false;
   }
-
   stopSpeaking();
-  activeCallbacks = { onEnd, onProgress, onPlayState };
-  activeClipId = clipId;
+  const audio = ensureVoiceAudio();
+  if (!audio) {
+    onPlayState?.('idle');
+    return false;
+  }
+  const session = {clipId, onProgress, onPlayState};
+  activeCallbacks = session;
   setSpeakingTrigger(triggerEl);
-
-  const clearTrigger = () => {
-    if (activeTriggerEl) {
-      activeTriggerEl.classList.remove('is-speaking');
-      activeTriggerEl = null;
+  const current = () => activeCallbacks === session;
+  audio.ontimeupdate = () => {
+    if (!current() || !onProgress) return;
+    const duration = Number.isFinite(audio.duration) ? audio.duration : 0;
+    onProgress(duration ? Math.min(100, audio.currentTime / duration * 100) : 0, audio.currentTime, duration);
+  };
+  audio.onplaying = () => {
+    if (current() && !audio.paused) onPlayState?.('playing');
+  };
+  audio.onpause = () => {
+    if (current() && audio.paused && !audio.ended) onPlayState?.('paused');
+  };
+  audio.onended = () => {
+    if (!current() || !audio.ended || isMuted) return;
+    activeCallbacks = null;
+    setSpeakingTrigger(null);
+    onProgress?.(100, audio.duration, audio.duration);
+    onPlayState?.('ended');
+    onEnd?.();
+  };
+  audio.onerror = () => {
+    if (current() && audio.error) {
+      stopSpeaking();
+      document.dispatchEvent(new Event('explorer-audio-error'));
     }
   };
-
-  const audio = clipId ? ensureVoiceAudio() : null;
-  if (clipId && audio) {
-    const src = `./audio/${clipId}.mp3`;
-    let fellBack = false;
-
-    const fallback = () => {
-      if (fellBack || activeClipId !== clipId) return;
-      fellBack = true;
-      speakSynthesis(text, {
-        onEnd: () => {
-          clearTrigger();
-          if (onEnd) onEnd();
-        },
-        onPlayState,
-      });
-    };
-
-    audio.ontimeupdate = () => {
-      if (activeClipId !== clipId || !onProgress) return;
-      const pct = audio.duration > 0 ? Math.min(100, (audio.currentTime / audio.duration) * 100) : 0;
-      onProgress(pct, audio.currentTime, audio.duration || 0);
-    };
-    audio.onplay = () => {
-      if (activeClipId === clipId && onPlayState) onPlayState('playing');
-    };
-    audio.onended = () => {
-      if (activeClipId !== clipId) return;
-      if (onProgress) onProgress(100, audio.duration || 0, audio.duration || 0);
-      if (onPlayState) onPlayState('ended');
-      const cb = onEnd;
-      activeCallbacks = null;
-      activeClipId = null;
-      clearTrigger();
-      if (cb) cb();
-    };
-    audio.onerror = fallback;
-
-    try {
-      audio.src = src;
-      audio.currentTime = 0;
-      const p = audio.play();
-      if (p && typeof p.catch === 'function') p.catch(fallback);
-      return true;
-    } catch {
-      fallback();
-      return false;
-    }
-  }
-
-  return speakSynthesis(text, {
-    onEnd: () => {
-      clearTrigger();
-      if (onEnd) onEnd();
-    },
-    onPlayState,
-  });
+  audio.src = './audio/' + clipId + '.mp3';
+  return launch(audio, session);
 }

@@ -4,7 +4,7 @@
  */
 
 import { STORIES, CURATED_LINKS } from './data.js';
-import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, seekSpeaking, playSparkle } from './sound.js';
+import { speak, stopSpeaking, pauseSpeaking, resumeSpeaking, seekSpeaking, playSparkle, getMuted } from './sound.js';
 import { iconSvg, LINK_ICONS } from './icons.js';
 
 const STORY_ART = {
@@ -29,6 +29,7 @@ export function mountMediaTab(container, app) {
   let durSec = 0;
 
   function syncPlayerUi() {
+    container.querySelector('#sp-progress-hit')?.setAttribute('aria-valuenow', String(Math.round(progressPct)));
     const bar = container.querySelector('#sp-progress-bar');
     const knob = container.querySelector('#sp-progress-knob');
     const timeEl = container.querySelector('#sp-time');
@@ -47,22 +48,26 @@ export function mountMediaTab(container, app) {
       btn.innerHTML = `${iconSvg('play', { size: 17 })} Продолжить`;
     } else {
       btn.className = 'btn-gold';
-      btn.innerHTML = `${iconSvg('volumeOn', { size: 17 })} Слушать снова`;
+      btn.innerHTML = `${iconSvg('volumeOn', { size: 17 })} ${playState === 'ended' ? 'Слушать снова' : 'Слушать'}`;
     }
   }
 
   function startStoryAudio(story) {
+    stopSpeaking();
     playState = 'playing';
     progressPct = 0;
     curSec = 0;
     durSec = 0;
     render();
+    container.querySelector('.story-player')?.scrollIntoView({block:'start'});
+    if (getMuted()) app.showToast('Звук выключен', 'Нажми на динамик вверху, чтобы услышать историю.', 'volumeOff');
     speak(story.text, {
       clipId: story.id,
       onProgress: (pct, cur, dur) => {
         progressPct = pct;
         curSec = cur || 0;
         durSec = dur || 0;
+        container.querySelector('#sp-progress-hit')?.setAttribute('aria-valuenow', String(Math.round(pct)));
         const bar = container.querySelector('#sp-progress-bar');
         const knob = container.querySelector('#sp-progress-knob');
         const timeEl = container.querySelector('#sp-time');
@@ -79,6 +84,11 @@ export function mountMediaTab(container, app) {
         progressPct = 100;
         curSec = durSec;
         syncPlayerUi();
+        app.recordStoryListened(story.id);
+        const tile = container.querySelector('[data-story="' + story.id + '"] .story-tile-meta');
+        if (tile) tile.textContent = story.duration + ' · Прослушано';
+        const count = container.querySelector('#story-count');
+        if (count) count.textContent = app.state.counters.storiesListened.length + ' из ' + STORIES.length;
         playSparkle();
       },
     });
@@ -86,7 +96,6 @@ export function mountMediaTab(container, app) {
 
   function openStoryPlayer(story) {
     activeStory = story;
-    app.recordStoryListened(story.id);
     startStoryAudio(story);
   }
 
@@ -98,7 +107,7 @@ export function mountMediaTab(container, app) {
       <div>
         <div class="section-label-row">
           <h2>Минутка открытий</h2>
-          <small>${listened.size} из ${STORIES.length}</small>
+          <small id="story-count">${listened.size} из ${STORIES.length}</small>
         </div>
 
         ${
@@ -116,7 +125,7 @@ export function mountMediaTab(container, app) {
                 </div>
               </div>
               <p>${activeStory.text}</p>
-              <div class="story-progress-hit" id="sp-progress-hit" role="slider" aria-label="Перемотка истории" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progressPct)}">
+              <div class="story-progress-hit" id="sp-progress-hit" role="slider" tabindex="0" aria-label="Перемотка истории" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(progressPct)}">
                 <div class="story-progress">
                   <div class="story-progress-bar" id="sp-progress-bar" style="width:${progressPct}%;"></div>
                   <div class="story-progress-knob" id="sp-progress-knob" style="left:${progressPct}%;"></div>
@@ -189,11 +198,19 @@ export function mountMediaTab(container, app) {
           syncPlayerUi();
         }
       });
+      container.querySelector('#sp-progress-hit')?.addEventListener('keydown', e => {
+        const offsets = {ArrowLeft:-5, ArrowDown:-5, ArrowRight:5, ArrowUp:5, Home:-100, End:100};
+        if (!(e.key in offsets)) return;
+        e.preventDefault();
+        seekSpeaking((progressPct + offsets[e.key]) / 100);
+      });
       container.querySelector('#sp-toggle').addEventListener('click', () => {
-        if (playState === 'playing') {
+        if (getMuted()) {
+          app.showToast('Звук выключен', 'Нажми на динамик вверху, чтобы услышать историю.', 'volumeOff');
+        } else if (playState === 'playing') {
           pauseSpeaking();
         } else if (playState === 'paused') {
-          resumeSpeaking();
+          if (!resumeSpeaking()) startStoryAudio(activeStory);
         } else {
           startStoryAudio(activeStory);
         }

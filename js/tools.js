@@ -1,17 +1,17 @@
 /**
- * Вкладка 2: «Карманные приборы» (3 надёжных прибора, работающих на 100%).
+ * Вкладка 2: «Карманные приборы».
  * Сейсмограф, Компас полюсов и Песочные часы.
  */
 
-import { playSeismoThud, playBell, playTick, speak } from './sound.js';
+import { playSeismoThud, playBell, playTick, speak, stopSpeaking, stopEffects } from './sound.js';
 import { iconSvg } from './icons.js';
 
 export function mountToolsTab(container, app) {
   let activeTool = 'seismo';
   let rafId = null;
   let timerInterval = null;
-  let motionHandler = null;
-  let orientHandler = null;
+  const echoes = new Set();
+  let disconnectSensor = null;
 
   const seismo = { history: new Array(72).fill(0), peak: 0 };
   const compass = { heading: 0 };
@@ -20,8 +20,60 @@ export function mountToolsTab(container, app) {
   function cleanup() {
     if (rafId) { cancelAnimationFrame(rafId); rafId = null; }
     if (timerInterval) { clearInterval(timerInterval); timerInterval = null; }
-    if (motionHandler) { window.removeEventListener('devicemotion', motionHandler); motionHandler = null; }
-    if (orientHandler) { window.removeEventListener('deviceorientation', orientHandler); orientHandler = null; }
+    hourglass.running = false;
+    for (const id of echoes) clearTimeout(id);
+    echoes.clear();
+    disconnectSensor?.();
+    disconnectSensor = null;
+  }
+
+  // Sensors are optional. A desktop may advertise the API with no physical
+  // hardware. Never announce a working sensor before its first valid sample.
+  function bindSensor(body, selector, name, device, read, tip) {
+    const button = body.querySelector(selector);
+    if (!device || location.protocol === 'atlas-explorer:') {
+      button.hidden = true;
+      return;
+    }
+    const label = button.innerHTML;
+    let active = false;
+    let timeout = null;
+    const stop = () => {
+      clearTimeout(timeout);
+      window.removeEventListener(name, sample);
+      active = false;
+      button.innerHTML = label;
+      button.disabled = false;
+      button.setAttribute('aria-pressed','false');
+    };
+    const sample = e => {
+      if (!body.isConnected || app.closing || !read(e)) return;
+      if (!active) {
+        clearTimeout(timeout);
+        active = true;
+        button.disabled = false;
+        button.textContent = 'Выключить датчик';
+        button.setAttribute('aria-pressed','true');
+      }
+    };
+    disconnectSensor = stop;
+    button.addEventListener('click', async () => {
+      if (active) { stop(); return; }
+      button.disabled = true;
+      button.textContent = 'Проверяем…';
+      try {
+        if (typeof device.requestPermission === 'function' && await device.requestPermission() !== 'granted') throw new Error();
+        if (!body.isConnected || app.closing) return;
+        window.addEventListener(name, sample);
+        timeout = setTimeout(() => {
+          stop();
+          app.showToast('Нет показаний', tip, 'activity');
+        }, 2000);
+      } catch {
+        stop();
+        if (body.isConnected && !app.closing) app.showToast('Без датчика', tip, 'activity');
+      }
+    });
   }
 
   function pushSeismo(amp) {
@@ -46,8 +98,11 @@ export function mountToolsTab(container, app) {
     `;
     container.querySelectorAll('[data-tool]').forEach((btn) => {
       btn.addEventListener('click', () => {
+        stopSpeaking();
+        stopEffects();
         activeTool = btn.dataset.tool;
         render();
+        container.querySelector('[data-tool="' + activeTool + '"]')?.focus({preventScroll:true});
       });
     });
 
@@ -64,7 +119,7 @@ export function mountToolsTab(container, app) {
           <h2>Ловец дрожи</h2>
           <button class="voice-fab" type="button" id="t-say" aria-label="Послушать">${iconSvg('volumeOn', { size: 18 })}</button>
         </div>
-        <p class="tool-sub">Положи телефон на стол и топни рядом! Кто шагнёт громче — мышка или мамонт?</p>
+        <p class="tool-sub">Нажми «Топнуть» и посмотри на волну. На телефоне можно включить датчик.</p>
         <div class="watch-dial">
           <canvas id="seismo-canvas" width="600" height="210"></canvas>
         </div>
@@ -96,6 +151,7 @@ export function mountToolsTab(container, app) {
       seismo.history.fill(0);
       resetBtn.hidden = true;
       render();
+      container.querySelector('#seismo-stomp')?.focus({preventScroll:true});
     });
 
     body.querySelector('#t-say').addEventListener('click', (e) =>
@@ -104,8 +160,13 @@ export function mountToolsTab(container, app) {
     body.querySelector('#seismo-stomp').addEventListener('click', () => {
       const p = 0.58 + Math.random() * 0.4;
       pushSeismo(p);
-      setTimeout(() => pushSeismo(p * 0.55), 65);
-      setTimeout(() => pushSeismo(p * 0.25), 130);
+      for (const [delay, level] of [[65,.55],[130,.25]]) {
+        const id = setTimeout(() => {
+          echoes.delete(id);
+          pushSeismo(p * level);
+        },delay);
+        echoes.add(id);
+      }
       playSeismoThud();
       try { navigator.vibrate?.(p > 0.65 ? 28 : 16); } catch {}
       const dial = body.querySelector('.watch-dial');
@@ -121,31 +182,15 @@ export function mountToolsTab(container, app) {
       if (resetBtn && resetBtn.hidden && seismo.peak > 0) resetBtn.hidden = false;
       app.recordTool('seismoDone', Math.round(seismo.peak * 100));
     });
-    body.querySelector('#seismo-start').addEventListener('click', async () => {
-      if (typeof DeviceMotionEvent === 'undefined') {
-        app.showToast('Без датчика', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
-        return;
-      }
-      if (typeof DeviceMotionEvent.requestPermission === 'function') {
-        try {
-          if ((await DeviceMotionEvent.requestPermission()) !== 'granted') {
-            app.showToast('Нет доступа', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
-            return;
-          }
-        } catch {
-          app.showToast('Нет доступа', 'Жми «Топнуть», чтобы увидеть волну!', 'activity');
-          return;
-        }
-      }
-      motionHandler = (e) => {
-        const a = e.acceleration || e.accelerationIncludingGravity;
-        if (!a) return;
-        const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
-        pushSeismo(e.acceleration ? mag / 12 : Math.abs(mag - 9.81) / 10);
-      };
-      window.addEventListener('devicemotion', motionHandler);
-      app.showToast('Датчик включён', 'Постучи по столу рядом с телефоном.', 'activity');
-    });
+    bindSensor(body, '#seismo-start', 'devicemotion', window.DeviceMotionEvent, e => {
+      const usable = v => v && [v.x,v.y,v.z].some(Number.isFinite);
+      const direct = usable(e.acceleration);
+      const a = direct ? e.acceleration : e.accelerationIncludingGravity;
+      if (!usable(a)) return false;
+      const mag = Math.hypot(a.x || 0, a.y || 0, a.z || 0);
+      pushSeismo(direct ? mag / 12 : Math.abs(mag - 9.81) / 10);
+      return true;
+    }, 'Нажми «Топнуть», чтобы увидеть волну.');
 
     const loop = () => {
       pushSeismo(seismo.history[seismo.history.length - 1] * 0.87);
@@ -184,19 +229,24 @@ export function mountToolsTab(container, app) {
           <h2>Компас полюсов</h2>
           <button class="voice-fab" type="button" id="t-say" aria-label="Послушать">${iconSvg('volumeOn', { size: 18 })}</button>
         </div>
-        <p class="tool-sub">Крути циферблат пальцем или включи датчик телефона, чтобы узнать, где пингвины и белые медведи!</p>
+        <p class="tool-sub">Это модель компаса. Потяни круг в сторону или нажми стрелку. Где живут пингвины?</p>
         <div class="watch-dial compass-dial">
           <div class="compass-readout" id="compass-deg">0° · С</div>
-          <canvas id="compass-canvas" width="320" height="320"></canvas>
+          <canvas id="compass-canvas" width="320" height="320" tabindex="0" role="slider" aria-label="Повернуть компас" aria-valuemin="0" aria-valuemax="359"></canvas>
         </div>
         <div class="tool-metric" id="compass-hint">Север · Там живут белые медведи</div>
-        <button class="btn-main wide" type="button" id="comp-live">${iconSvg('compass', { size: 18 })} Включить компас</button>
+        <div class="photo-actions-row compass-turn">
+          <button class="btn-soft" type="button" id="compass-prev">${iconSvg('chevronLeft', {size:18})} Влево</button>
+          <button class="btn-soft" type="button" id="compass-next">Вправо ${iconSvg('chevronRight', {size:18})}</button>
+        </div>
+        <button class="btn-main wide" type="button" id="comp-live">${iconSvg('compass', { size:18 })} Датчик телефона</button>
       </div>
     `;
     const canvas = body.querySelector('#compass-canvas');
     const ctx = canvas.getContext('2d');
     const hint = body.querySelector('#compass-hint');
     const degEl = body.querySelector('#compass-deg');
+    let lastDirection = '';
 
     function draw() {
       ctx.clearRect(0, 0, 320, 320);
@@ -232,8 +282,12 @@ export function mountToolsTab(container, app) {
       ctx.restore();
 
       const h = ((compass.heading % 360) + 360) % 360;
-      const deg = Math.round(h);
+      const deg = Math.round(h) % 360;
       const dir = (h < 45 || h >= 315) ? 'С' : h < 135 ? 'В' : h < 225 ? 'Ю' : 'З';
+      if (lastDirection !== dir && body.querySelector('#t-say.is-speaking')) stopSpeaking();
+      lastDirection = dir;
+      canvas.setAttribute('aria-valuenow', String(deg));
+      canvas.setAttribute('aria-valuetext', deg + '° · ' + dir);
       if (degEl) degEl.textContent = `${deg}° · ${dir}`;
       if (h < 45 || h >= 315) hint.textContent = 'Север · Там живут белые медведи';
       else if (h < 135) hint.textContent = 'Восток · Оттуда встаёт Солнце';
@@ -242,44 +296,49 @@ export function mountToolsTab(container, app) {
     }
     draw();
 
-    let dragX = null;
-    canvas.addEventListener('pointerdown', (e) => { dragX = e.clientX; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointermove', (e) => {
-      if (dragX === null) return;
-      compass.heading += (e.clientX - dragX) * 1.1;
-      dragX = e.clientX;
+    function turn(degrees) {
+      disconnectSensor?.();
+      compass.heading = (degrees + 360) % 360;
       draw();
       app.recordTool('compassDone', 1);
+    }
+    body.querySelector('#compass-prev').addEventListener('click', () => turn(compass.heading - 90));
+    body.querySelector('#compass-next').addEventListener('click', () => turn(compass.heading + 90));
+    canvas.addEventListener('keydown', e => {
+      const headings = {ArrowLeft: compass.heading-15, ArrowRight: compass.heading+15,
+                        ArrowUp:0, ArrowDown:180, Home:0, End:359};
+      if (!Object.hasOwn(headings, e.key)) return;
+      e.preventDefault();
+      turn(headings[e.key]);
     });
-    canvas.addEventListener('pointerup', () => { dragX = null; });
+    let drag = null;
+    canvas.addEventListener('pointerdown', e => {
+      if (drag || e.button !== 0) return;
+      drag = {x:e.clientX, id:e.pointerId};
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener('pointermove', e => {
+      if (drag?.id !== e.pointerId || drag.x === e.clientX) return;
+      turn(compass.heading + (e.clientX - drag.x) * 1.1);
+      drag.x = e.clientX;
+    });
+    for (const type of ['pointerup','pointercancel','lostpointercapture']) {
+      canvas.addEventListener(type, e => { if (drag?.id === e.pointerId) drag = null; });
+    }
     body.querySelector('#t-say').addEventListener('click', (e) => {
       const h = ((compass.heading % 360) + 360) % 360;
       const clipId = (h < 45 || h >= 315) ? 'tool_compass_n' : h < 135 ? 'tool_compass_e' : h < 225 ? 'tool_compass_s' : 'tool_compass_w';
       speak(hint.textContent, { clipId, triggerEl: e.currentTarget });
     });
-    body.querySelector('#comp-live').addEventListener('click', async () => {
-      if (typeof DeviceOrientationEvent === 'undefined') {
-        app.showToast('Без датчика', 'Крути стрелку компаса прямо пальцем!', 'compass');
-        return;
-      }
-      if (typeof DeviceOrientationEvent.requestPermission === 'function') {
-        try {
-          if ((await DeviceOrientationEvent.requestPermission()) !== 'granted') {
-            app.showToast('Нет доступа', 'Крути стрелку компаса прямо пальцем!', 'compass');
-            return;
-          }
-        } catch {
-          app.showToast('Нет доступа', 'Крути стрелку компаса прямо пальцем!', 'compass');
-          return;
-        }
-      }
-      orientHandler = (e) => {
-        const heading = typeof e.webkitCompassHeading === 'number' ? e.webkitCompassHeading : (e.alpha != null ? 360 - e.alpha : null);
-        if (heading !== null) { compass.heading = heading; draw(); app.recordTool('compassDone', 1); }
-      };
-      window.addEventListener('deviceorientation', orientHandler);
-      app.showToast('Компас включён', 'Поворачивай телефон или крути циферблат.', 'compass');
-    });
+    bindSensor(body, '#comp-live', 'deviceorientation', window.DeviceOrientationEvent, e => {
+      const heading = Number.isFinite(e.webkitCompassHeading) ? e.webkitCompassHeading :
+        Number.isFinite(e.alpha) ? 360 - e.alpha : null;
+      if (heading === null) return false;
+      compass.heading = heading;
+      draw();
+      app.recordTool('compassDone', 1);
+      return true;
+    }, 'Поверни круг или нажми стрелку.');
   }
 
   function mountHourglass(body) {
@@ -370,7 +429,8 @@ export function mountToolsTab(container, app) {
       const m = Math.floor(hourglass.left / 60).toString().padStart(2, '0');
       const s = (hourglass.left % 60).toString().padStart(2, '0');
       textEl.textContent = `${m}:${s}`;
-      togBtn.textContent = hourglass.running ? 'Пауза' : 'Старт';
+      togBtn.textContent = hourglass.running ? 'Пауза' :
+        (hourglass.left > 0 && hourglass.left < hourglass.total ? 'Продолжить' : 'Старт');
       drawGlass();
     }
     updateUi();

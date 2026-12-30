@@ -4,8 +4,8 @@
 
 import { DIPLOMA_THEMES, DIPLOMA_SEALS } from './data.js';
 import { renderBadgeSvg } from './seals.js';
-import { renderClubDiploma, shareOrDownloadCanvas } from './diploma.js';
-import { playStamp, playSparkle, speak } from './sound.js';
+import { renderClubDiploma, saveCanvas } from './diploma.js';
+import { playStamp, playSparkle, speak, stopSpeaking } from './sound.js';
 import { iconSvg } from './icons.js';
 import { escapeHtml } from './logic.js';
 
@@ -17,6 +17,7 @@ export function mountAlbumTab(container, app) {
     modal.className = 'sheet-backdrop';
     let holdTimer = null;
     let holding = false;
+    let afterStamp = null;
 
     modal.innerHTML = `
       <div class="sheet-card stamp-sheet">
@@ -37,10 +38,17 @@ export function mountAlbumTab(container, app) {
     `;
     document.body.appendChild(modal);
     const pad = modal.querySelector('#stamp-pad');
-    const close = () => {
+    let cancelHold = null;
+    const close = (automatic = false) => {
+      if (!modal.isConnected) return;
+      app.leaveSheet(modal);
+      if (automatic !== true) stopSpeaking();
+      if (cancelHold) window.removeEventListener('blur', cancelHold);
       if (holdTimer) clearTimeout(holdTimer);
+      if (afterStamp) clearTimeout(afterStamp);
       document.removeEventListener('keydown', onKey);
       modal.remove();
+      if (afterStamp && !app.closing) render();
     };
     const onKey = (e) => { if (e.key === 'Escape') close(); };
     document.addEventListener('keydown', onKey);
@@ -65,6 +73,7 @@ export function mountAlbumTab(container, app) {
 
     if (badge.readyToClaim) {
       const triggerClaim = () => {
+        if (afterStamp || !modal.isConnected || app.closing) return;
         pad.classList.remove('pressing');
         playStamp();
         try { navigator.vibrate?.([20, 30, 40]); } catch {}
@@ -72,7 +81,10 @@ export function mountAlbumTab(container, app) {
         app.burstParticles(r.left + r.width / 2, r.top + r.height / 2, 42);
         app.claimBadge(badge.id);
         speak(`Ура! Ты получил нашивку ${badge.title}!`, { clipId: `badge_${badge.id}` });
-        setTimeout(() => { close(); render(); }, 650);
+        afterStamp = setTimeout(() => {
+          if (!modal.isConnected || app.closing) return;
+          close(true);
+        }, 650);
       };
       const startHold = () => {
         if (holding) return;
@@ -85,7 +97,9 @@ export function mountAlbumTab(container, app) {
         pad.classList.remove('pressing');
         if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
       };
-      pad.addEventListener('pointerdown', startHold);
+      cancelHold = endHold;
+      window.addEventListener('blur', cancelHold);
+      pad.addEventListener('pointerdown', e => { if (e.isPrimary && e.button === 0) startHold(); });
       pad.addEventListener('pointerup', endHold);
       pad.addEventListener('pointerleave', endHold);
       pad.addEventListener('pointercancel', endHold);
@@ -96,6 +110,9 @@ export function mountAlbumTab(container, app) {
         }
       });
     } else if (badge.claimed) {
+      pad.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (!e.repeat) pad.click(); }
+      });
       pad.addEventListener('click', () => {
         playSparkle();
         const r = pad.getBoundingClientRect();
@@ -105,29 +122,19 @@ export function mountAlbumTab(container, app) {
     }
   }
 
-  async function sharePhoto(p) {
-    if (!p?.dataUrl) return;
+  async function savePhoto(photo) {
+    if (!photo?.dataUrl) return;
     try {
-      const resp = await fetch(p.dataUrl);
-      const blob = await resp.blob();
-      const ext = blob.type.includes('png') ? 'png' : 'jpg';
-      const safeTitle = (p.title || 'Находка').replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Находка';
-      const fileName = `${safeTitle}.${ext}`;
-      if (navigator.canShare && typeof File !== 'undefined') {
-        const file = new File([blob], fileName, { type: blob.type || 'image/jpeg' });
-        if (navigator.canShare({ files: [file] })) {
-          await navigator.share({ title: p.title, files: [file] });
-          return;
-        }
-      }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      playSparkle();
+      const image = new Image();
+      image.src = photo.dataUrl;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = image.naturalWidth;
+      canvas.height = image.naturalHeight;
+      canvas.getContext('2d').drawImage(image, 0, 0);
+      if (await saveCanvas(canvas, photo.title || 'Находка')) playSparkle();
     } catch {
-      // пользователь отменил шаринг
+      app.showToast('Снимок не сохранён', 'Попробуй ещё раз.', 'camera');
     }
   }
 
@@ -150,12 +157,15 @@ export function mountAlbumTab(container, app) {
         ${p.aiNote ? `<p class="sheet-desc">${escapeHtml(p.aiNote)}</p>` : ''}
         <div class="photo-actions-row">
           ${p.aiNote ? `<button class="btn-soft" type="button" id="lb-say">${iconSvg('volumeOn', { size: 17 })} Послушать</button>` : ''}
-          <button class="btn-main" type="button" id="lb-share">${iconSvg('share', { size: 17 })} Поделиться</button>
+          <button class="btn-main" type="button" id="lb-share">${iconSvg('download', { size: 17 })} Сохранить</button>
         </div>
       </div>
     `;
     document.body.appendChild(modal);
     const close = () => {
+      if (!modal.isConnected) return;
+      app.leaveSheet(modal);
+      stopSpeaking();
       document.removeEventListener('keydown', onKey);
       modal.remove();
     };
@@ -165,7 +175,7 @@ export function mountAlbumTab(container, app) {
     modal.addEventListener('click', (e) => { if (e.target === modal) close(); });
     app.enableSwipeDismiss?.(modal.querySelector('.sheet-card'), close);
     modal.querySelector('#lb-say')?.addEventListener('click', (e) => sayPhotoNote(p, e.currentTarget));
-    modal.querySelector('#lb-share').addEventListener('click', () => sharePhoto(p));
+    modal.querySelector('#lb-share').addEventListener('click', () => savePhoto(p));
   }
 
   function render() {
@@ -179,7 +189,12 @@ export function mountAlbumTab(container, app) {
       <div id="album-body"></div>
     `;
     container.querySelectorAll('[data-sub]').forEach((btn) => {
-      btn.addEventListener('click', () => { subTab = btn.dataset.sub; render(); });
+      btn.addEventListener('click', () => {
+        stopSpeaking();
+        subTab = btn.dataset.sub;
+        render();
+        container.querySelector('[data-sub="' + subTab + '"]')?.focus({preventScroll:true});
+      });
     });
 
     const body = container.querySelector('#album-body');
@@ -189,7 +204,7 @@ export function mountAlbumTab(container, app) {
         : 100;
       body.innerHTML = `
         <div class="rank-hero">
-          <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Лисёнок" /></div>
+          <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Глобус и книга" /></div>
           <div class="rank-hero-meta">
             <h3>${evaluated.rank.title}</h3>
             <small>${evaluated.rank.nextTitle ? `До «${evaluated.rank.nextTitle}» ещё ${evaluated.rank.remaining}` : 'Высшее звание клуба!'}</small>
@@ -235,7 +250,7 @@ export function mountAlbumTab(container, app) {
                   <div class="photo-card-actions">
                     <div style="display:flex;gap:6px;align-items:center;">
                       ${p.aiNote ? `<button class="voice-fab" type="button" data-say-p="${p.id}" aria-label="Озвучить" title="Озвучить">${iconSvg('volumeOn', { size: 16 })}</button>` : ''}
-                      <button class="voice-fab" type="button" data-share-p="${p.id}" aria-label="Поделиться или скачать" title="Поделиться или скачать">${iconSvg('share', { size: 15 })}</button>
+                      <button class="voice-fab" type="button" data-share-p="${p.id}" aria-label="Сохранить на устройстве" title="Сохранить на устройстве">${iconSvg('download', { size: 15 })}</button>
                     </div>
                     <button class="pill-btn" type="button" data-del-p="${p.id}" aria-label="Удалить снимок" title="Удалить">${iconSvg('trash', { size: 15 })}</button>
                   </div>
@@ -246,6 +261,9 @@ export function mountAlbumTab(container, app) {
           </div>
         `;
         body.querySelectorAll('[data-view-p]').forEach((img) => {
+          img.addEventListener('keydown', e => {
+            if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); img.click(); }
+          });
           img.addEventListener('click', () => {
             const p = app.state.photos.find((x) => x.id === img.dataset.viewP);
             if (p) openPhotoLightbox(p);
@@ -260,7 +278,7 @@ export function mountAlbumTab(container, app) {
         body.querySelectorAll('[data-share-p]').forEach((b) => {
           b.addEventListener('click', async () => {
             const p = app.state.photos.find((x) => x.id === b.dataset.shareP);
-            await sharePhoto(p);
+            await savePhoto(p);
           });
         });
         body.querySelectorAll('[data-del-p]').forEach((b) => {
@@ -274,7 +292,7 @@ export function mountAlbumTab(container, app) {
     } else {
       body.innerHTML = `
         <div class="rank-hero">
-          <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Лисёнок" /></div>
+          <div class="rank-hero-avatar"><img src="./art/mascot-fox.png" alt="Глобус и книга" /></div>
           <div>
             <small>Удостоверение исследователя</small>
             <h3 id="dip-hero-name">${escapeHtml(app.state.profile.childName || 'Юный исследователь')}</h3>
@@ -292,7 +310,7 @@ export function mountAlbumTab(container, app) {
           <div class="tool-tabs cols-4">
             ${DIPLOMA_SEALS.map((s) => `<button class="pill-btn ${app.state.profile.diplomaSeal === s.id ? 'active' : ''}" type="button" data-dseal="${s.id}">${s.title}</button>`).join('')}
           </div>
-          <button class="btn-gold wide" type="button" id="dip-share-btn">${iconSvg('share', { size: 18 })} Поделиться / Скачать А4 (PNG)</button>
+          <button class="btn-gold wide" type="button" id="dip-share-btn">${iconSvg('download', { size: 18 })} Сохранить диплом А4 (PNG)</button>
         </div>
       `;
       const canvas = body.querySelector('#club-dip-canvas');
@@ -320,9 +338,12 @@ export function mountAlbumTab(container, app) {
         });
       });
       body.querySelector('#dip-share-btn').addEventListener('click', async () => {
-        await draw();
-        await shareOrDownloadCanvas(canvas, 'Диплом юного исследователя');
-        playSparkle();
+        try {
+          if (!await draw() || !canvas.isConnected || app.closing) return;
+          if (await saveCanvas(canvas, 'Диплом юного исследователя') && !app.closing) playSparkle();
+        } catch {
+          app.showToast('Диплом не сохранён', 'Попробуй ещё раз.', 'bookmark');
+        }
       });
     }
   }

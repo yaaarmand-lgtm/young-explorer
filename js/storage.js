@@ -3,6 +3,8 @@
  * с безопасным fallback на localStorage/память (приватный режим Safari).
  */
 
+export const guestSession = typeof location !== 'undefined' && new URLSearchParams(location.search).get('guest') === '1';
+let memoryOnly = null;
 const DB_NAME = 'ExplorerClubDB';
 const DB_VERSION = 1;
 const STORE_KV = 'kv';
@@ -32,11 +34,6 @@ export function createInitialState() {
     audioNotes: {},           // audioId -> dataUrl
     customLinks: [],          // [{ id, title, category, icon, url, desc }]
     muted: false,
-    aiSettings: {
-      provider: 'gemini',     // 'gemini' | 'openrouter'
-      apiKey: '',
-      model: '',
-    },
   };
 }
 
@@ -44,12 +41,10 @@ let dbPromise = null;
 
 function openDb() {
   if (dbPromise) return dbPromise;
-  if (typeof indexedDB === 'undefined') {
-    return Promise.resolve(null);
-  }
   dbPromise = new Promise((resolve) => {
     try {
-      const req = indexedDB.open(DB_NAME, DB_VERSION);
+      if (!window.indexedDB) { resolve(null); return; }
+      const req = window.indexedDB.open(DB_NAME, DB_VERSION);
       req.onupgradeneeded = () => {
         const db = req.result;
         if (!db.objectStoreNames.contains(STORE_KV)) {
@@ -58,6 +53,7 @@ function openDb() {
       };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => resolve(null);
+      req.onblocked = () => resolve(null);
     } catch {
       resolve(null);
     }
@@ -70,7 +66,7 @@ function mergeWithDefaults(raw) {
   if (!raw || typeof raw !== 'object') return def;
   return {
     ...def,
-    ...raw,
+    muted: raw.muted === true,
     profile: { ...def.profile, ...(raw.profile || {}) },
     claimedBadges: Array.isArray(raw.claimedBadges) ? raw.claimedBadges : [],
     counters: {
@@ -80,57 +76,113 @@ function mergeWithDefaults(raw) {
       storiesListened: Array.isArray(raw.counters?.storiesListened) ? raw.counters.storiesListened : [],
     },
     completedExperiments: raw.completedExperiments && typeof raw.completedExperiments === 'object' ? raw.completedExperiments : {},
-    photos: Array.isArray(raw.photos) ? raw.photos : [],
+    photos: Array.isArray(raw.photos) ? raw.photos.filter(p =>
+      typeof p?.dataUrl === 'string' && /^data:image\/(?:png|jpeg);base64,[A-Za-z0-9+/]+=*$/.test(p.dataUrl)
+      && typeof p.id === 'string' && /^[a-zA-Z0-9_-]+$/.test(p.id)
+    ).slice(-40) : [],
     audioNotes: raw.audioNotes && typeof raw.audioNotes === 'object' ? raw.audioNotes : {},
     customLinks: Array.isArray(raw.customLinks) ? raw.customLinks : [],
-    aiSettings: { ...def.aiSettings, ...(raw.aiSettings || {}) },
   };
 }
 
-export async function loadAppState() {
-  const db = await openDb();
-  if (db) {
-    const val = await new Promise((resolve) => {
-      try {
-        const tx = db.transaction(STORE_KV, 'readonly');
-        const req = tx.objectStore(STORE_KV).get('state');
-        req.onsuccess = () => resolve(req.result || null);
-        req.onerror = () => resolve(null);
-      } catch {
-        resolve(null);
-      }
-    });
-    if (val) return mergeWithDefaults(val);
-  }
-  try {
-    const txt = localStorage.getItem(LS_KEY);
-    if (txt) return mergeWithDefaults(JSON.parse(txt));
-  } catch {
-    // приватный режим или квота
-  }
-  return createInitialState();
-}
 
+// Keep the original v7 database and state key. The extra revision key lets
+// IndexedDB reject a stale tab atomically, even after another tab resets.
+const REV_KEY = 'state:revision';
+let revision = null;
+let generation = 0;
+let onConflict = null;
 let saveQueue = Promise.resolve(true);
 
+function readFallback() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+    if (raw && typeof raw === 'object') return { raw, rev:Number(raw._revision) || 0 };
+  } catch {}
+  return { raw:null, rev:0 };
+}
+
+async function currentSnapshot() {
+  const db = await openDb();
+  const live = db && await new Promise(resolve => {
+    try {
+      const tx = db.transaction(STORE_KV, 'readonly');
+      const store = tx.objectStore(STORE_KV);
+      const data = store.get('state');
+      const rev = store.get(REV_KEY);
+      tx.oncomplete = () => resolve({ raw:data.result, rev:Number(rev.result) || 0 });
+      tx.onabort = tx.onerror = () => resolve(null);
+    } catch { resolve(null); }
+  });
+  const fallback = readFallback();
+  // Prefer a valid v7 IndexedDB record over an older unversioned fallback.
+  return live?.raw && live.rev >= fallback.rev ? live : fallback;
+}
+
+export async function loadAppState(refresh) {
+  if (guestSession) return memoryOnly ? mergeWithDefaults(memoryOnly) : createInitialState();
+  const latest = await currentSnapshot();
+  if (revision === null || typeof refresh === 'function') revision = latest.rev;
+  if (typeof refresh === 'function') onConflict = refresh;
+  return mergeWithDefaults(latest.raw);
+}
+
+export function flushAppState() {
+  return saveQueue.then(result => result !== false);
+}
+
 export function saveAppState(state) {
+  // Preserve the order of quick actions. A pending reset must never be
+  // overtaken by a snapshot from an earlier action or another window.
+  const snapshot = typeof structuredClone === 'function' ? structuredClone(state) : JSON.parse(JSON.stringify(state));
+  const startingGeneration = generation;
+  const refresh = async () => {
+    const latest = await currentSnapshot();
+    revision = latest.rev;
+    generation++;
+    onConflict?.(mergeWithDefaults(latest.raw));
+    return null; // superseded by a newer snapshot, different from quota failure
+  };
   const task = async () => {
+    if (guestSession) {
+      memoryOnly = snapshot;
+      return true;
+    }
+    if (startingGeneration !== generation) return null;
     const db = await openDb();
+    const next = (revision || 0) + 1;
     if (db) {
-      const ok = await new Promise((resolve) => {
+      const result = await new Promise(resolve => {
         try {
           const tx = db.transaction(STORE_KV, 'readwrite');
-          tx.objectStore(STORE_KV).put(state, 'state');
-          tx.oncomplete = () => resolve(true);
-          tx.onerror = () => resolve(false);
-        } catch {
-          resolve(false);
-        }
+          const store = tx.objectStore(STORE_KV);
+          const req = store.get(REV_KEY);
+          let conflict = false;
+          req.onsuccess = () => {
+            const current = Math.max(Number(req.result) || 0, readFallback().rev);
+            conflict = current !== (revision || 0);
+            if (conflict) return;
+            store.put(snapshot, 'state');
+            store.put(next, REV_KEY);
+          };
+          tx.oncomplete = () => resolve(conflict ? null : true);
+          tx.onabort = tx.onerror = () => resolve(false);
+        } catch { resolve(false); }
       });
-      if (ok) return true;
+      if (result === null) return refresh();
+      if (result) {
+        revision = next;
+        try {
+          if (readFallback().rev < next) localStorage.removeItem(LS_KEY);
+        } catch {}
+        return true;
+      }
     }
     try {
-      localStorage.setItem(LS_KEY, JSON.stringify(state));
+      const current = readFallback().rev;
+      if (current > (revision || 0) || (!db && current !== revision)) return refresh();
+      localStorage.setItem(LS_KEY, JSON.stringify({ ...snapshot, _revision:next }));
+      revision = next;
       return true;
     } catch {
       return false;
@@ -142,6 +194,6 @@ export function saveAppState(state) {
 
 export async function resetAppState() {
   const fresh = createInitialState();
-  await saveAppState(fresh);
-  return fresh;
+  const result = await saveAppState(fresh);
+  return result ? fresh : result;
 }

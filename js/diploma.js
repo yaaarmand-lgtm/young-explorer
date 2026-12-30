@@ -42,15 +42,26 @@ function fitText(ctx, text, font, weight, maxPx, maxW) {
   }
 }
 
+const pendingDiplomas = new WeakMap();
+
 export async function renderClubDiploma(canvas, { state, evaluated }) {
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d');
+  // Loading an older theme can finish after a rapid change of name or seal.
+  // Draw only the latest complete sheet, keeping the previous preview intact.
+  const ticket = {};
+  pendingDiplomas.set(canvas, ticket);
 
   const theme = DIPLOMA_THEMES.find((t) => t.id === state.profile.diplomaTheme) || DIPLOMA_THEMES[0];
   const seal = DIPLOMA_SEALS.find((s) => s.id === state.profile.diplomaSeal) || DIPLOMA_SEALS[0];
 
-  const [heroImg] = await Promise.all([loadImg(THEME_ART[theme.id] || THEME_ART.earth_explorer)]);
+  const photos = (state.photos || []).slice(-3);
+  const [heroImg, ...imgs] = await Promise.all([
+    loadImg(THEME_ART[theme.id] || THEME_ART.earth_explorer),
+    ...photos.map(p => loadImg(p.dataUrl)),
+  ]);
+  if (pendingDiplomas.get(canvas) !== ticket) return false;
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d');
 
   ctx.fillStyle = theme.bg;
   ctx.fillRect(0, 0, W, H);
@@ -84,7 +95,7 @@ export async function renderClubDiploma(canvas, { state, evaluated }) {
     ctx.fillStyle = theme.ink;
     ctx.textAlign = 'center';
     fitText(ctx, childName, 'Georgia, serif', '700', 94, 1080);
-    ctx.fillText(childName, 760, 818);
+    ctx.fillText(childName, 760, 818, 1080);
   }
   ctx.strokeStyle = theme.brass;
   ctx.lineWidth = 4;
@@ -107,9 +118,7 @@ export async function renderClubDiploma(canvas, { state, evaluated }) {
   ctx.beginPath(); ctx.moveTo(210, 988); ctx.lineTo(2760, 988); ctx.stroke();
 
   // Карточки находок из альбома
-  const photos = (state.photos || []).slice(-3);
   if (photos.length > 0) {
-    const imgs = await Promise.all(photos.map((p) => loadImg(p.dataUrl)));
     const cw = 720, ch = 410, y = 1045;
     for (let i = 0; i < photos.length; i++) {
       const cx = W / 2 + (i - (photos.length - 1) * 0.5) * 810 - cw / 2;
@@ -166,31 +175,24 @@ export async function renderClubDiploma(canvas, { state, evaluated }) {
   ctx.fillText(evaluated.rank.title, 2320, 1852);
 
   drawSealCanvas(ctx, seal.id, seal.color, seal.gold, 2600, 1796, 146, 0.14);
+  return true;
 }
 
-export function shareOrDownloadCanvas(canvas, title) {
-  return new Promise((resolve) => {
-    canvas.toBlob(async (blob) => {
-      if (!blob) { resolve(false); return; }
-      const fileName = `${title}.png`;
-      if (navigator.canShare && typeof File !== 'undefined') {
-        try {
-          const file = new File([blob], fileName, { type: 'image/png' });
-          if (navigator.canShare({ files: [file] })) {
-            await navigator.share({ title, files: [file] });
-            resolve(true);
-            return;
-          }
-        } catch {
-          // fallback ниже
-        }
-      }
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = fileName;
-      document.body.appendChild(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
-      resolve(true);
-    }, 'image/png');
-  });
+export async function saveCanvas(canvas, title) {
+  const clean = title.replace(/[^\p{L}\p{N}_ -]+/gu, '').trim() || 'Находка';
+  const fileName = clean + '.png';
+  if (typeof window.atlasNativeExport === 'function') {
+    return await window.atlasNativeExport(fileName, canvas.toDataURL('image/png'));
+  }
+  const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('PNG unavailable');
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = fileName;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return true;
 }
